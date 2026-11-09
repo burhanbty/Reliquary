@@ -1,0 +1,16 @@
+{
+  "source_name": "atlas.png",
+  "source_bytes": 186475,
+  "source_sha256": "a09b49232d9a5157193cf4fd53f2654cc2e6b11c4cba3bf9e494a6696166f3d7",
+  "recovered_sha256": "a09b49232d9a5157193cf4fd53f2654cc2e6b11c4cba3bf9e494a6696166f3d7",
+  "bytes_equal": true,
+  "encoding_mode": "high-capacity",
+  "repair_percent": 5,
+  "block_side": 4,
+  "bits_per_block": 1,
+  "video_codec": "ffv1",
+  "video_width": 1920,
+  "video_height": 1080,
+  "video_frames": 15,
+  "frame_index": 0
+}

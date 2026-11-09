@@ -1,0 +1,9 @@
+[
+  {"file": "01.wav", "start": 0.40, "text": "Bir video ne taşıyabilir?"},
+  {"file": "02.wav", "start": 6.15, "text": "Bir Ay atlasının tamamını."},
+  {"file": "03.wav", "start": 10.20, "text": "Her baytı, piksellere işledik."},
+  {"file": "04.wav", "start": 15.00, "text": "On beş kareye sığdı."},
+  {"file": "05.wav", "start": 18.50, "text": "Kareleri okuduk. Aynı dosyayı geri aldık."},
+  {"file": "06.wav", "start": 22.30, "text": "Peki, YouTube bu videoları tekrar sıkıştırırsa?"},
+  {"file": "07.wav", "start": 30.20, "text": "Dört parçanın dördü de geri döndü. Dosya birebir aynıydı."}
+]

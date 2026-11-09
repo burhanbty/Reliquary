@@ -72,6 +72,8 @@ Testing/
 # Test files and generated media
 *.mkv
 *.mp4
+!/media/Reliquary-Fragman-TR.mp4
+!/media/Reliquary-Duyuru-TR.mp4
 *.avi
 *.mov
 # Generated test artifacts; never hide test source files.

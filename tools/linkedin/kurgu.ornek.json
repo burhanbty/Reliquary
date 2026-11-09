@@ -1,0 +1,15 @@
+{
+  "lang": "tr",
+  "output": "media/linkedin/reliquary-kanit-tr.mp4",
+  "opening_seconds": 3,
+  "end_card_seconds": 4,
+  "music": "media/Reliquary-Lansman-Muzigi.wav",
+  "music_volume": 0.35,
+  "segments": [
+    { "src": "media/linkedin/ham/1-olustur.mp4",  "start": 0, "end": 20, "speed": 2.5, "caption": "Fotoğrafı Reliquary'ye veriyorum → 4 video" },
+    { "src": "media/linkedin/ham/2-youtube.mp4",  "start": 0, "end": 15, "speed": 3.0, "caption": "YouTube hepsini yeniden sıkıştırıyor" },
+    { "src": "media/linkedin/ham/3-kurtar.mp4",   "start": 0, "end": 40, "speed": 4.0, "caption": "Playlist linkini veriyorum, geri indiriyor" },
+    { "src": "media/linkedin/ham/3-kurtar.mp4",   "start": 40, "end": 48, "speed": 1.0, "caption": "SHA-256 birebir aynı" },
+    { "src": "media/linkedin/ham/4-ac.mp4",       "start": 0, "end": 5,  "speed": 1.0, "caption": "Tek bir bit bile değişmedi" }
+  ]
+}

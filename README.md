@@ -1,54 +1,90 @@
+<p align="center">
+  <img src="assets/readme/reliquary-hero-tr.png" alt="Reliquary: dosyaları video karelerine sakla, YouTube'a yükle, birebir aynısını geri çıkar" width="100%">
+</p>
+
+<p align="center">
+  Türkçe | <a href="README_EN.md">English</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/burhanbty/Reliquary/releases/latest"><img src="https://img.shields.io/github/v/release/burhanbty/Reliquary?label=indir&color=56c9cf" alt="Son sürüm"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-56c9cf" alt="Platform: Windows x64">
+  <img src="https://img.shields.io/badge/C%2B%2B-23-56c9cf" alt="C++23">
+  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/lisans-GPL--3.0-56c9cf" alt="Lisans: GPL-3.0"></a>
+</p>
+
 # Reliquary
 
-Türkçe | [English](https://github.com/burhanbty/Reliquary/blob/master/README_EN.md)
+**Reliquary, dosyaları video karelerine gömen, bu videolar YouTube'a yüklenip geri indirildikten sonra orijinal dosyayı bit-bit aynı şekilde geri çıkaran deneysel bir C++ uygulaması.**
 
-Reliquary(Kutsal emanetlerin saklandığı ve sergilendiği süslü kutu, sandık veya kap)
+<!-- Kanıt videosu hazır olunca GitHub'da bu dosyayı düzenleyip MP4'ü buraya sürükleyin (10 MB altı). -->
 
-Günümüzün en büyük sorunlarından biri olan depolama sorunu için farklı bir yaklaşım ile yola çıktık. Bugün youtube twitch instagram ve daha niceleri gibi birçok platform bize sınırsız videolar ve fotoğraflar yükleyebilmemize olanak sağlıyor. Bizde acaba bu sınırsız video yüklememize izin veren platformlara bir şekilde videolarımızı depolamak haricinde farklı dosyalar depolayabilir miyiz diye düşündük
+| | |
+|---|---|
+| **Ne yapıyor?** | Dosyayı parçalara bölüyor, her parçayı ayrı bir videoya dönüştürüyor. Videolar YouTube'a yüklenip geri indirildikten sonra parçaları birleştirip orijinal dosyayı çıkarıyor. |
+| **Gerçekten çalışıyor mu?** | 32 MiB'lık bir dosya 4 video olarak YouTube'a yüklendi. YouTube'un yeniden kodladığı 1080p sürümler geri indirildi ve kurtarılan dosyanın SHA-256 değeri orijinaliyle birebir eşleşti. Tek video stres testinde sonuç 6/6. |
+| **Nasıl?** | Her 4×4 piksellik blok 1 bit taşıyor. %5 onarım verisi küçük kayıpları telafi ediyor. Parçalar, dosya adları veya sıraları değişse bile birbirini buluyor. |
+| **Tek kriter** | Geri çıkan dosyanın SHA-256 değeri orijinaliyle birebir eşleşmiyorsa iş bitmiş sayılmıyor. |
 
-Reliquary, bir dosyayı videodaki her bir pikseli bir veriye dönüştürerek ve çeşitli sıkıştırma algoritmalarına karşı bir takım önlemler alarak video karelerine gömüp sonrasında tam olarak video formatına çevirilmiş dosyayı kayıpsız bir doğrulukla geri çıkarmayı deneyen bir arşivleme projesi.Youtube kullanıcıların devasa miktarda video yüklemesine izin veriyor ve kimse bize neden 1 saat uzunluğunda ve 100gb büyüklüğünde bir video yükledin demiyor bizde tam olarak bundan faydalanıyoruz.
+```mermaid
+flowchart LR
+    A["Dosya"] --> B["Parçalara böl<br/>+ %5 onarım verisi"]
+    B --> C["Video kareleri<br/>4×4 piksel = 1 bit"]
+    C --> D[("YouTube<br/>videoyu yeniden sıkıştırır")]
+    D --> E["Geri indir"]
+    E --> F["Birleştir ve doğrula"]
+    F --> G["Aynı dosya<br/>SHA-256 eşleşti"]
+```
 
-Tek gerçek kriter şu: geri çıkan dosyanın SHA-256 değeri orijinaliyle birebir eşleşmiyorsa, iş bitmiş sayılmıyor.
+> **Not:** Reliquary deneysel bir proje. Video sıkıştırmasındaki kayıplara karşı birçok doğrulama ve onarım katmanı içerse de YouTube bu algoritmaları ve süreçleri açıklamadığı için güvenilir bir arşiv servisinin yerine geçmez. Önemli dosyalarınızın ayrıca bir yedeğini tutun.
 
-> Not: Reliquary deneysel bir proje.  Program her ne kadar video paketlerinin sıkıştırma sırasındaki kayıplarına karşı birçok sağlama ve güvenlik katmanı içerse de Youtube platformunun bu algoritmaları ve süreçleri açıklamamasından dolayı güvenilir bir arşiv servisinin yerine geçmez. 
+## İndir
+
+Windows x64 için hazır installer ve portable ZIP [Releases](https://github.com/burhanbty/Reliquary/releases/latest) sayfasında: `Reliquary-Setup-v1.5.1-x64.exe` ve `Reliquary-v1.5.1-portable-x64.zip`. Bütünlüğü `SHA256SUMS.txt` ile doğrulayabilirsiniz. Paketler imzasız olduğu için Windows SmartScreen uyarı verebilir.
+
+## Neden?
+
+Depolama, bugünün en yaygın sorunlarından biri. YouTube, Twitch, Instagram gibi platformlar ise neredeyse sınırsız video yüklememize izin veriyor. Biz de şunu merak ettik: bu platformlara videolarımız dışında başka dosyalar da saklayabilir miyiz?
+
+YouTube, saatlerce uzunlukta ve çok büyük boyutlu videolar yüklemeye izin veriyor. Asıl soru, verinin YouTube'un kayıplı sıkıştırmasından sağ çıkıp çıkamayacağıydı. Reliquary bu soruyu ölçmek için yazıldı.
+
+*Reliquary: kutsal emanetlerin saklandığı ve sergilendiği süslü kutu, sandık veya kap.*
 
 ## Nasıl çalışıyor
 
-Varsayılan High Capacity profilinde her veri biti kare üzerinde 4×4 piksellik bir blok ile temsil ediliyor ve her blok 1 bit taşıyor. Buradaki denge önemliydi: blokları küçülttükçe aynı kareye daha fazla veri sığdırabiliyoruz, fakat video sıkıştırması, yeniden ölçekleme ve platform kaynaklı bozulmalar karşısında hata riski artıyor. Bu yüzden yalnız kapasiteyi değil, okunabilirlik ile veri yoğunluğu arasındaki dengeyi hedefledik. Daha dayanıklı senaryolar için 8×8 blok kullanan Resilient profilini de koruyoruz.
+Varsayılan **High Capacity** profilinde her veri biti, kare üzerinde 4×4 piksellik bir blokla temsil ediliyor. Buradaki denge önemliydi: bloklar küçüldükçe aynı kareye daha fazla veri sığıyor, ama video sıkıştırması, yeniden ölçekleme ve platform kaynaklı bozulmalar karşısında hata riski artıyor. Bu yüzden yalnız kapasiteyi değil, okunabilirlik ile veri yoğunluğu arasındaki dengeyi hedefledik. Daha dayanıklı senaryolar için 8×8 blok kullanan **Resilient** profilini de koruyoruz.
 
-Video üretmeden önce dosyayı bağımsız parçalara ayırıyor, her parçaya set kimliği, sıra bilgisi ve bütünlük verileri ekliyoruz. Ayrıca yaklaşık %5 repair verisi üreterek küçük kayıplarda veya hasarlı parçalarda kurtarma şansını artırıyoruz. Böylece sistem yalnızca “frame’leri tekrar okuyabiliyor mu?” sorusuna değil, “eksik veya bozulmuş veriyi ne kadar tolere edebilir?” sorusuna da cevap vermeye çalışıyor
+Video üretmeden önce dosya bağımsız parçalara ayrılıyor. Her parçaya set kimliği, sıra bilgisi ve bütünlük verisi ekleniyor. Ayrıca yaklaşık %5 onarım verisi üretilerek küçük kayıplarda veya hasarlı parçalarda kurtarma şansı artırılıyor. Böylece sistem yalnızca "kareleri tekrar okuyabiliyor muyum?" sorusuna değil, "eksik veya bozulmuş veriyi ne kadar tolere edebilirim?" sorusuna da cevap veriyor.
 
-Masaüstünde Qt 6 ile yazılmış bir arayüz ve ayrıca bir komut satırı aracı var. İkisi de aynı C++ altyapısını kullanıyor.
+Masaüstünde Qt 6 ile yazılmış bir arayüz ve bir komut satırı aracı var. İkisi de aynı C++ altyapısını kullanıyor.
 
-İlk denemelerde tek bir ayarla yetinmedim. 4×4 ve 8×8 blok boyutlarını, 1-bit / 2-bit veri yoğunluklarını, farklı sinyal seviyelerini ve onarım oranlarını denedim. Yerelde iyi görünen bazı kombinasyonlar YouTube'dan geri döndüğünde tutmadı — bu yüzden README'deki sayılar tahmini değil, gerçek yükleme-indirme turlarından geliyor.
+İlk denemelerde tek bir ayarla yetinmedim. 4×4 ve 8×8 blok boyutlarını, 1-bit ve 2-bit veri yoğunluklarını, farklı sinyal seviyelerini ve onarım oranlarını denedim. Yerelde iyi görünen bazı kombinasyonlar YouTube'dan geri döndüğünde tutmadı. Bu yüzden README'deki sayılar tahmini değil, gerçek yükleme-indirme turlarından geliyor.
 
 ## Profiller
 
-Masaüstü arayüzünde yeni bir Video Set açtığınızda varsayılan **High Capacity**: 1920×1080, 30 FPS, 4×4 blok, 1-bit yoğunluk, %5 onarım (config id: `538F2B009FAB`). 4×4 aynı karede 8×8'e göre kabaca dört kat daha fazla veri taşıyor tek video stres testinde 6/6, Video Set testinde 4/4 parça tam SHA eşleşmesiyle geliyor. Bu yüzden f/p mantığına göre varsayılan olarak bunu seçtik.
+Masaüstü arayüzünde yeni bir Video Set açtığınızda varsayılan profil **High Capacity**: 1920×1080, 30 FPS, 4×4 blok, 1-bit yoğunluk, %5 onarım (config id: `538F2B009FAB`). 4×4 blok, aynı karede 8×8'e göre kabaca dört kat daha fazla veri taşıyor. Tek video stres testinde 6/6, Video Set testinde 4/4 parça tam SHA eşleşmesiyle geri geldi. Bu yüzden varsayılan olarak bunu seçtik.
 
-**Resilient** ise 8×8 blok kullanıyor — daha büyük ve daha uzun videolar çıkarıyor ama daha toleranslı. Komut satırı ve C API'de geriye dönük uyumluluk için varsayılan hâlâ bu. 
+**Resilient** ise 8×8 blok kullanıyor. Daha büyük ve daha uzun videolar çıkarıyor ama bozulmalara karşı daha toleranslı. Komut satırı ve C API'de geriye dönük uyumluluk için varsayılan hâlâ bu.
 
 ## Video Set
 
-Büyük bir dosyayı tek bir videoya sıkıştırmak pratik değil, o yüzden dosya parçalara bölünüp her parça kendi içinde doğrulanan ayrı bir videoya dönüşüyor. Video kimliği ve dosyadaki yeri videonun içine gömülü olduğu için dosya adlarını değiştirseniz veya sırasını karıştırsanız bile Reliquary doğru parçaları buluyor. Eksik parça varsa dosya oluşmuyor, bozuk parça bulunursa kurtarma duruyor.
+Büyük bir dosyayı tek bir videoya sıkıştırmak pratik değil. Bu yüzden dosya parçalara bölünüyor ve her parça kendi içinde doğrulanan ayrı bir videoya dönüşüyor. Video kimliği ve parçanın dosyadaki yeri videonun içine gömülü olduğu için dosya adlarını değiştirseniz veya sıralarını karıştırsanız bile Reliquary doğru parçaları buluyor. Eksik parça varsa dosya oluşturulmuyor, bozuk parça bulunursa kurtarma duruyor.
 
 ## YouTube ile kullanım
 
-Google Cloud ya da OAuth kurulumu gerekmiyor, akış şöyle:
+Google Cloud ya da OAuth kurulumu gerekmiyor. Akış şöyle:
 
 1. Reliquary ile videoları oluşturun.
-2. Video Set klasörünü açın, videoları YouTube'a elle yükleyin (mümkünse Liste Dışı olarak).
-3. Hepsini tek bir playlist'e koyun ve YouTube'un 1080p işlemesini bitirmesini bekleyin.
-4. Kurtarma zamanı geldiğinde playlist linkini Reliquary'ye verin, parçaları indirip **Recover** işlemini başlatın.
+2. Video Set klasörünü açın, videoları YouTube'a elle yükleyin (mümkünse **Liste dışı** olarak).
+3. Hepsini tek bir oynatma listesine koyun ve YouTube'un 1080p işlemesini bitirmesini bekleyin.
+4. Kurtarma zamanı geldiğinde oynatma listesi linkini Reliquary'ye verin, parçaları indirip **Kurtar** işlemini başlatın.
 5. Son olarak SHA-256 sonucunu kontrol edin.
 
-OAuth tabanlı otomatik senkronizasyon (Experimental YouTube Sync) da var ama Google Cloud/API kurulumu gerektirdiği için standart akışın parçası değil, `Advanced → Experimental` altında.
+OAuth tabanlı otomatik senkronizasyon (Experimental YouTube Sync) da var, ama Google Cloud/API kurulumu gerektirdiği için standart akışın parçası değil. `Gelişmiş → Deneysel` altında bulunuyor.
 
-## Kurulum
+## Kaynaktan derleme
 
-Windows x64 için hazır installer ve portable ZIP var (`Reliquary-Setup-v1.5.0-x64.exe`, `Reliquary-v1.5.0-portable-x64.zip`), bütünlük `SHA256SUMS.txt` ile doğrulanabilir. Paketler imzasız, SmartScreen uyarı verebilir.
-
-Kaynaktan derlemek için Visual Studio Build Tools 2022, MSVC v143, CMake 3.22+, Git ve vcpkg gerekiyor (proje C++23, FFmpeg + libsodium şart, GUI için Qt 6):
+Visual Studio Build Tools 2022, MSVC v143, CMake 3.22+, Git ve vcpkg gerekiyor (proje C++23; FFmpeg ve libsodium şart, arayüz için Qt 6):
 
 ```
 git clone --recurse-submodules https://github.com/burhanbty/Reliquary.git
@@ -70,19 +106,20 @@ build\Release\media_storage.exe encode input.rar output.mkv --reliability-profil
 build\Release\media_storage.exe decode output.mkv restored.rar
 ```
 
-Şifreleme istiyorsanız `--encrypt --password "parola"` (decode'da `--password`) eklenebilir.
+Şifreleme istiyorsanız `--encrypt --password "parola"` (decode'da `--password`) ekleyebilirsiniz.
 
 ## Sınırlamalar
 
-YouTube garanti verilmiş bir depolama servisi değil; videoları yeniden kodluyor ve davranışı zamanla değişebilir. Hiçbir profil gelecekteki platform değişikliklerine karşı kesin garanti vermiyor. Resilient videolar kaynak dosyadan epey büyük olabilir, Video Set v1'de parçalar arası ortak parity yok, ve proje şu an Windows odaklı. Kısacası: önemli dosyalar için Reliquary'nin yanında ayrı bir yedek bulundurun, kurtarma sonrası SHA-256'yı kontrol etmeyi atlamayın.
+YouTube garanti verilmiş bir depolama servisi değil. Videoları yeniden kodluyor ve davranışı zamanla değişebilir. Hiçbir profil gelecekteki platform değişikliklerine karşı kesin garanti vermiyor. Resilient videolar kaynak dosyadan epey büyük olabilir, Video Set v1'de parçalar arası ortak parity yok ve proje şu an Windows odaklı. Kısacası: önemli dosyalar için Reliquary'nin yanında ayrı bir yedek bulundurun ve kurtarmadan sonra SHA-256'yı kontrol etmeyi atlamayın.
 
 ## Kaynak ve lisans
 
-Reliquary, Brandon Li'nin (PulseBeat02) [yt-media-storage](https://github.com/PulseBeat02/yt-media-storage) projesi üzerine kuruldu, orijinal telif bildirimleri korunuyor. Proje GPL-3.0-or-later ile dağıtılıyor, detay için [LICENSE.txt](https://github.com/burhanbty/Reliquary/blob/master/LICENSE.txt).
+Reliquary, Brandon Li'nin (PulseBeat02) açık kaynak [yt-media-storage](https://github.com/PulseBeat02/yt-media-storage) projesi üzerine kuruldu. Temel kodlama/çözme, Wirehair onarım kodları, şifreleme ve ilk Qt arayüzü o projeden geliyor. Reliquary bunun üzerine Video Set, YouTube'da doğrulanmış High Capacity profili, YouTube Test Lab, Fast Local formatı, güvenli kurtarma, baştan tasarlanmış Türkçe/İngilizce arayüz ve Windows paketlemesini ekliyor. Orijinal telif bildirimleri korunuyor. Proje GPL-3.0-or-later ile dağıtılıyor, ayrıntılar için [LICENSE.txt](LICENSE.txt).
 
 ## Geliştirici
 
-**Burhan Talha Yazıcı (BTY)** — [LinkedIn](https://www.linkedin.com/in/burhanbty)
+**Burhan Talha Yazıcı (BTY)** · [LinkedIn](https://www.linkedin.com/in/burhanbty)
 
 ---
-Komut satırı seçenekleri, C API, Fast Local format ve Capacity/Test Lab gibi teknik detaylar için [İngilizce README](https://github.com/burhanbty/Reliquary/blob/master/README_EN.md)'ye bakabilirsiniz.
+
+Komut satırı seçenekleri, C API, Fast Local formatı ve Capacity/Test Lab gibi teknik ayrıntılar için [İngilizce teknik referansa](docs/TECHNICAL_EN.md) bakabilirsiniz.
