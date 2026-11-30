@@ -46,7 +46,7 @@ OAuth tabanlı otomatik senkronizasyon (Experimental YouTube Sync) da var ama Go
 
 ## Kurulum
 
-Windows x64 için hazır installer ve portable ZIP var (`Reliquary-Setup-v1.5.0-x64.exe`, `Reliquary-v1.5.0-portable-x64.zip`), bütünlük `SHA256SUMS.txt` ile doğrulanabilir. Paketler imzasız, SmartScreen uyarı verebilir.
+Windows x64 için hazır installer ve portable ZIP var (`Reliquary-Setup-v1.5.1-x64.exe`, `Reliquary-v1.5.1-portable-x64.zip`), bütünlük `SHA256SUMS.txt` ile doğrulanabilir. Paketler imzasız, SmartScreen uyarı verebilir.
 
 Kaynaktan derlemek için Visual Studio Build Tools 2022, MSVC v143, CMake 3.22+, Git ve vcpkg gerekiyor (proje C++23, FFmpeg + libsodium şart, GUI için Qt 6):
 

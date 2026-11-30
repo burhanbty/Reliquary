@@ -20,7 +20,7 @@ $head=(& git -c "safe.directory=$($repo.Replace('\','/'))" rev-parse HEAD).Trim(
 if($LASTEXITCODE -ne 0){throw 'Cannot read HEAD'}
 if($ExpectedHead -and $ExpectedHead -ne $head){throw 'Source HEAD changed'}
 $version=[regex]::Match((Get-Content CMakeLists.txt -Raw),'project\(media_storage VERSION ([0-9.]+)').Groups[1].Value
-if($version -ne '1.5.0'){throw 'The reviewed dependency inventory targets Reliquary 1.5.0'}
+if($version -ne '1.5.1'){throw 'The reviewed dependency inventory targets Reliquary 1.5.1'}
 $icon=Join-Path $repo 'assets/windows/reliquary.ico'
 if(-not (Test-Path -LiteralPath $icon)){throw 'BLOCKED: approved Reliquary icon missing'}
 if(-not $Iscc){
@@ -47,14 +47,28 @@ if(-not $UseValidatedBuilds){
   & cmake --build $directory
   if($LASTEXITCODE -ne 0){throw 'Build failed'}
   if($tests -eq 'ON'){
-   & ctest --test-dir $directory -j 1 --output-on-failure --output-log "$validation/full-suite-final.log"
+   & ctest --test-dir $directory -j 1 --no-tests=error --output-on-failure --output-log "$validation/full-suite-final.log"
    if($LASTEXITCODE -ne 0){throw 'Full suite failed; no retries'}
-   @{sourceDigest=$sourceDigest;testLogSha=(Get-FileHash "$validation/full-suite-final.log").Hash;total=502} | ConvertTo-Json | Set-Content "$validation/test-source-stamp.json"
+   @{sourceDigest=$sourceDigest;testLogSha=(Get-FileHash "$validation/full-suite-final.log").Hash} | ConvertTo-Json | Set-Content "$validation/test-source-stamp.json"
   }
  }
 }
+$testInventory=& ctest --test-dir $TestBuildDir --show-only=json-v1
+if($LASTEXITCODE -ne 0){throw 'Cannot list the required test suite'}
+$tests=($testInventory -join "`n" | ConvertFrom-Json).tests
 $testLog=Get-Content "$validation/full-suite-final.log" -Raw
-if($testLog -notmatch '100% tests passed, 0 tests failed out of 502|100% tests passed out of 502'){throw 'Required 502/502 validation is missing'}
+if($tests.Count -eq 0 -or $testLog -notmatch "(?m)^100% tests passed(?:, 0 tests failed)? out of $($tests.Count)\s*$" -or $testLog -match '\*{3}Not Run'){throw 'Complete passing test suite validation is missing'}
+# Current Windows test users may lack permission to create symbolic links.
+$allowedSkips=@(
+ 'Paths/RecoveryAlias.RejectsPhysicalSourceBeforeProgress/"symlink"',
+ 'Paths/RecoveryAlias.RejectsPhysicalSourceBeforeProgress/"input_symlink"'
+)
+$skipped=[regex]::Matches($testLog,'(?m)^\s*\d+ - ([^\r\n]+) \(Skipped\)\s*$')
+if($skipped.Count -ne [regex]::Matches($testLog,'\*{3}Skipped').Count){throw 'Cannot identify the skipped tests'}
+foreach($test in $skipped){
+ if($test.Groups[1].Value -cnotin $allowedSkips){throw "Unexpected skipped test: $($test.Groups[1].Value)"}
+ Write-Output "Skipped (requires symlink support): $($test.Groups[1].Value)"
+}
 $stamp=Get-Content "$validation/test-source-stamp.json" -Raw | ConvertFrom-Json
 if($stamp.sourceDigest -ne $sourceDigest -or $stamp.testLogSha -ne (Get-FileHash "$validation/full-suite-final.log").Hash -or $sourceDigest -ne (& "$PSScriptRoot/source-digest.ps1")){throw 'Test evidence is stale for the current source'}
 $cache=Get-Content "$BuildDir/CMakeCache.txt" -Raw
