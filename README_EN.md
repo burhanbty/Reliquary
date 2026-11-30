@@ -848,7 +848,7 @@ structure versions, stale input metadata, and newly insufficient disk.
 Zero-initialized options retain Resilient mode and the default 5% Local
 reliability behavior.
 
-The API reports version `1.5.0`. `ms_encoding_mode_t` and Fast Local layout
+The API reports version `1.5.1`. `ms_encoding_mode_t` and Fast Local layout
 fields were appended to `ms_encode_options_t`, `ms_encoding_estimate_t`, and
 `ms_result_t`; `MS_ENCODING_ESTIMATE_VERSION` is now 2. These changes alter
 binary layouts, so applications built against an older header must be

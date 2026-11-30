@@ -57,7 +57,7 @@ $inventory.Add([ordered]@{component='Wirehair';version='repository snapshot';fil
 $inventory.Add([ordered]@{component='CRC++; PicoSHA2; xxHash';version='repository snapshot';files=@('Reliquary.exe','media_storage.exe','media_storage.dll (compiled code)');source='src/libs in the Reliquary source revision';license='See preserved source notices';notice='licenses/CRC.h.txt; licenses/picosha2.h.txt; licenses/xxhash.h.txt'})
 $inventory | ConvertTo-Json -Depth 6 | Set-Content "$StageDir/dependency-provenance.json" -Encoding utf8
 $lines=[Collections.Generic.List[string]]::new()
-$lines.Add('Reliquary 1.5.0 - Third-party notices and provenance')
+$lines.Add('Reliquary 1.5.1 - Third-party notices and provenance')
 $lines.Add('Reliquary is GPL-3.0-or-later. See LICENSE.txt. This distribution includes GPL-enabled FFmpeg and x264; it is not an LGPL-only FFmpeg build.')
 $lines.Add('Dependency versions and vcpkg provenance are in dependency-provenance.json. Full license texts are in licenses/. FreeType is used under its FTL option.')
 $lines.Add('Portions of this software are copyright (c) The FreeType Project (www.freetype.org). All rights reserved.')
