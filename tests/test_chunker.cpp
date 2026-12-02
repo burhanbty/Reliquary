@@ -18,8 +18,8 @@
 
 #include "chunker.h"
 #include "configuration.h"
+#include "test_temp_path.h"
 
-#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <span>
@@ -30,9 +30,7 @@
 namespace {
 
 std::filesystem::path make_unique_temp_path() {
-    static std::atomic<std::uint64_t> counter{0};
-    const std::string filename = "chunker_test_" + std::to_string(counter.fetch_add(1)) + ".bin";
-    return std::filesystem::temp_directory_path() / filename;
+    return test_temp::unique_path("chunker_test", ".bin");
 }
 
 struct TempFile {

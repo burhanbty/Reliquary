@@ -177,10 +177,7 @@ TEST(ResultCardRenderer, RecoveryIsDeterministicOpaqueBrandCanvas) {
     const auto model = result_card::makeRecoveryModel(
         recoveryEvidence(), QStringLiteral("en_US"));
     ASSERT_TRUE(model.has_value());
-    QElapsedTimer timer;
-    timer.start();
     const QImage image = result_card::Renderer::render(*model);
-    EXPECT_LT(timer.elapsed(), 500);
     EXPECT_EQ(image.size(), QSize(1600, 900));
     EXPECT_EQ(image.devicePixelRatio(), 1.0);
     EXPECT_EQ(image.format(), QImage::Format_ARGB32_Premultiplied);
@@ -188,6 +185,25 @@ TEST(ResultCardRenderer, RecoveryIsDeterministicOpaqueBrandCanvas) {
     EXPECT_GT(uniqueColors(image), 20);
     EXPECT_EQ(qAlpha(image.pixel(0, 899)), 255);
     EXPECT_NE(image.pixelColor(20, 4), image.pixelColor(20, 20));
+    EXPECT_EQ(result_card::Renderer::render(*model), image);
+}
+
+// Wall-clock budget for the first (cold-cache) render. Elapsed time depends
+// on the machine and on concurrent load (parallel ctest, shared CI runners),
+// so it is not part of the default gate; run it on purpose with
+// VIDSTOREX_TEST_PERF_BUDGETS=1 on an otherwise idle machine.
+TEST(ResultCardRenderer, FirstRenderStaysWithinBudget) {
+    if (qEnvironmentVariableIntValue("VIDSTOREX_TEST_PERF_BUDGETS") == 0) {
+        GTEST_SKIP() << "Set VIDSTOREX_TEST_PERF_BUDGETS=1 to check render time.";
+    }
+    const auto model = result_card::makeRecoveryModel(
+        recoveryEvidence(), QStringLiteral("en_US"));
+    ASSERT_TRUE(model.has_value());
+    QElapsedTimer timer;
+    timer.start();
+    const QImage image = result_card::Renderer::render(*model);
+    EXPECT_LT(timer.elapsed(), 500);
+    EXPECT_FALSE(image.isNull());
 }
 
 TEST(ResultCardRenderer, ReliquaryBrandAndArtifactNameReplaceLegacyProductCopy) {

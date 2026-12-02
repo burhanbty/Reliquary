@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -234,11 +235,42 @@ INSTANTIATE_TEST_SUITE_P(Profiles, RecoverySuccess, testing::Range(0, 6));
 class RecoveryAlias : public RecoveryOutputSafety,
                       public testing::WithParamInterface<std::string> {};
 
+// Switches the process working directory for one test and restores it after.
+class ScopedCurrentPath {
+public:
+    explicit ScopedCurrentPath(const fs::path &directory)
+        : previous_(fs::current_path()) {
+        fs::current_path(directory);
+    }
+
+    ~ScopedCurrentPath() {
+        std::error_code ignored;
+        fs::current_path(previous_, ignored);
+    }
+
+    ScopedCurrentPath(const ScopedCurrentPath &) = delete;
+    ScopedCurrentPath &operator=(const ScopedCurrentPath &) = delete;
+
+private:
+    fs::path previous_;
+};
+
 TEST_P(RecoveryAlias, RejectsPhysicalSourceBeforeProgress) {
     encode();
     auto target = video;
     const auto kind = GetParam();
-    if (kind == "relative") target = fs::relative(video, fs::current_path());
+    // ctest starts tests in the build tree, which may sit on another drive
+    // than the temp directory (D: vs C: on CI runners); no relative path
+    // crosses drives. Resolve the alias from the temp directory instead, so
+    // the case is independent of the inherited working directory. That
+    // directory is outside `root`, so TearDown can always remove `root`.
+    std::optional<ScopedCurrentPath> working_directory;
+    if (kind == "relative") {
+        working_directory.emplace(root.parent_path());
+        target = fs::relative(video, fs::current_path());
+        ASSERT_FALSE(target.empty());
+        ASSERT_TRUE(target.is_relative()) << target;
+    }
     if (kind == "dotdot") {
         fs::create_directory(root / "child");
         target = root / "child" / ".." / "." / "archive.mkv";
