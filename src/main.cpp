@@ -1325,6 +1325,16 @@ static int do_capacitylab(const int argc, char *argv[]) {
         "unknown capacitylab subcommand: " + subcommand);
 }
 
+// "Error: encoding failed: could not open output video for writing: <path>"
+static std::string status_with_detail(const ms_status_t status) {
+    std::string text = ms_status_string(status);
+    if (const char *detail = ms_last_error_detail(); detail && *detail) {
+        text += ": ";
+        text += detail;
+    }
+    return text;
+}
+
 static int do_encode(const std::string &input_path, const std::string &output_path,
                      const bool encrypt, const std::string &password,
                      const ms_hash_algorithm_t hash_algo,
@@ -1358,7 +1368,7 @@ static int do_encode(const std::string &input_path, const std::string &output_pa
                 &opts, enable_probe ? 1 : 0, &estimate);
         status != MS_OK) {
         std::cerr << "Preflight failed: "
-                  << ms_status_string(status) << "\n";
+                  << status_with_detail(status) << "\n";
         return 1;
     }
     print_encoding_estimate(estimate, reliability_profile);
@@ -1409,7 +1419,7 @@ static int do_encode(const std::string &input_path, const std::string &output_pa
     ms_result_t result{};
     if (const ms_status_t status = ms_encode(&opts, &result); status != MS_OK) {
         std::cout << "\n";
-        std::cerr << "Error: " << ms_status_string(status) << "\n";
+        std::cerr << "Error: " << status_with_detail(status) << "\n";
         if (status == MS_ERR_PREFLIGHT_STALE) {
             std::cerr
                 << "The input changed after estimation; rerun the "
@@ -1447,7 +1457,7 @@ static int do_decode(const std::string &input_path, const std::string &output_pa
     ms_result_t result{};
     if (const ms_status_t status = ms_decode(&opts, &result); status != MS_OK) {
         std::cout << "\n";
-        std::cerr << "Error: " << ms_status_string(status) << "\n";
+        std::cerr << "Error: " << status_with_detail(status) << "\n";
         return 1;
     }
 
@@ -1503,7 +1513,7 @@ static int do_stream_encode(const std::string &input_path, const std::string &st
     ms_result_t result{};
     if (const ms_status_t status = ms_stream_encode(&opts, &result); status != MS_OK) {
         std::cout << "\n";
-        std::cerr << "Error: " << ms_status_string(status) << "\n";
+        std::cerr << "Error: " << status_with_detail(status) << "\n";
         return 1;
     }
 
@@ -1534,7 +1544,7 @@ static int do_stream_decode(const std::string &stream_url, const std::string &ou
     ms_result_t result{};
     if (const ms_status_t status = ms_stream_decode(&opts, &result); status != MS_OK) {
         std::cout << "\n";
-        std::cerr << "Error: " << ms_status_string(status) << "\n";
+        std::cerr << "Error: " << status_with_detail(status) << "\n";
         return 1;
     }
 

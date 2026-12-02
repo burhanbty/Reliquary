@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <fstream>
 #include <stdexcept>
+#include <string>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -52,7 +53,8 @@ ChunkedStorageData chunkByteData(std::span<const std::byte> data) {
 ChunkedStorageData chunkFile(const char *path, const std::size_t chunk_size) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file) {
-        throw std::runtime_error("open failed");
+        throw std::runtime_error(
+            std::string("could not open input file: ") + path);
     }
 
     const std::size_t size = file.tellg();
@@ -84,7 +86,8 @@ FileChunkReader::FileChunkReader(const char *path, const std::size_t chunk_size)
       , chunk_size_(chunk_size > 0 ? chunk_size : CHUNK_SIZE_BYTES)
       , file_(path, std::ios::binary) {
     if (!file_) {
-        throw std::runtime_error("open failed");
+        throw std::runtime_error(
+            std::string("could not open input file: ") + path);
     }
     file_.seekg(0, std::ios::end);
     file_size_ = file_.tellg();

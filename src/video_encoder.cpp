@@ -26,6 +26,17 @@
 #include <iostream>
 #include <stdexcept>
 
+namespace {
+    // Name the path in open failures: "encoding failed" alone gave users no
+    // hint that, e.g., a folder name could not be opened.
+    std::string path_error(const char *what, const std::string &path,
+                           const int code) {
+        char reason[AV_ERROR_MAX_STRING_SIZE] = {};
+        av_strerror(code, reason, sizeof(reason));
+        return std::string(what) + ": " + path + " (" + reason + ")";
+    }
+}
+
 FrameLayout compute_frame_layout() {
     return compute_frame_layout(FRAME_WIDTH, FRAME_HEIGHT);
 }
@@ -146,7 +157,9 @@ void VideoEncoder::init_encoder(const std::string &output_path) {
         ret = avformat_alloc_output_context2(&format_ctx, nullptr, nullptr, output_path.c_str());
     }
     if (ret < 0 || !format_ctx) {
-        throw std::runtime_error("Failed to create output context");
+        throw std::runtime_error(path_error(
+            "could not create output video", output_path,
+            ret < 0 ? ret : AVERROR(ENOMEM)));
     }
 
     const AVCodec *codec =
@@ -226,7 +239,8 @@ void VideoEncoder::init_encoder(const std::string &output_path) {
         ret = avio_open(&format_ctx->pb, output_path.c_str(), AVIO_FLAG_WRITE);
     }
     if (ret < 0) {
-        throw std::runtime_error("Failed to open output file");
+        throw std::runtime_error(path_error(
+            "could not open output video for writing", output_path, ret));
     }
 
     {

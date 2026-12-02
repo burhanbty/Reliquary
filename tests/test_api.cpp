@@ -285,6 +285,75 @@ TEST(API, EncodeDecodeRoundtrip) {
     EXPECT_EQ(read_test_file(input.path_str), read_test_file(decoded.path_str));
 }
 
+namespace {
+    std::string utf8_string(const std::filesystem::path &path) {
+        const auto text = path.u8string();
+        return {text.begin(), text.end()};
+    }
+}
+
+// The GUI hands QString::toStdString() (UTF-8) straight to the C API. Byte
+// escapes keep the test independent of the compiler's source charset:
+// "Reliquary Çıktı şğü İö 📦", "arşiv ç.bin", "video ğ.mkv", "geri ü.bin".
+TEST(API, EncodeDecodeRoundtrip_Utf8PathsWithTurkishLettersAndEmoji) {
+    const auto root = std::filesystem::temp_directory_path() /
+        std::filesystem::u8path(
+            "Reliquary \xC3\x87\xC4\xB1kt\xC4\xB1 \xC5\x9F\xC4\x9F\xC3\xBC "
+            "\xC4\xB0\xC3\xB6 \xF0\x9F\x93\xA6");
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const std::string root_text = utf8_string(root);
+    const std::string input = root_text + "/ar\xC5\x9Fiv \xC3\xA7.bin";
+    const std::string encoded = root_text + "/video \xC4\x9F.mkv";
+    const std::string decoded = root_text + "/geri \xC3\xBC.bin";
+    {
+        std::ofstream ofs(std::filesystem::u8path(input), std::ios::binary);
+        for (int i = 0; i < 70000; ++i)
+            ofs.put(static_cast<char>((i * 131 + 17) & 0xFF));
+    }
+
+    ms_encode_options_t enc_opts{};
+    enc_opts.input_path = input.c_str();
+    enc_opts.output_path = encoded.c_str();
+    ASSERT_EQ(ms_encode(&enc_opts, nullptr), MS_OK) << ms_last_error_detail();
+    EXPECT_STREQ(ms_last_error_detail(), "");
+    // Created under the real Unicode name, not ANSI mojibake.
+    EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(encoded)));
+
+    ms_decode_options_t dec_opts{};
+    dec_opts.input_path = encoded.c_str();
+    dec_opts.output_path = decoded.c_str();
+    ASSERT_EQ(ms_decode(&dec_opts, nullptr), MS_OK) << ms_last_error_detail();
+
+    std::ifstream a(std::filesystem::u8path(input), std::ios::binary);
+    std::ifstream b(std::filesystem::u8path(decoded), std::ios::binary);
+    const std::string original((std::istreambuf_iterator<char>(a)), {});
+    const std::string recovered((std::istreambuf_iterator<char>(b)), {});
+    EXPECT_EQ(original.size(), 70000u);
+    EXPECT_EQ(original, recovered);
+
+    // Failures name the UTF-8 path instead of a bare status string.
+    const std::string missing_dir_output =
+        root_text + "/yok \xC5\x9F/out.mkv";
+    enc_opts.output_path = missing_dir_output.c_str();
+    EXPECT_NE(ms_encode(&enc_opts, nullptr), MS_OK);
+    EXPECT_NE(std::string(ms_last_error_detail()).find(missing_dir_output),
+              std::string::npos) << ms_last_error_detail();
+
+    const std::string not_a_video = root_text + "/bo\xC5\x9F \xC4\xB1.mkv";
+    std::ofstream(std::filesystem::u8path(not_a_video), std::ios::binary).close();
+    dec_opts.input_path = not_a_video.c_str();
+    dec_opts.output_path = decoded.c_str();
+    EXPECT_EQ(ms_decode(&dec_opts, nullptr), MS_ERR_DECODE_FAILED);
+    EXPECT_NE(std::string(ms_last_error_detail()).find(not_a_video),
+              std::string::npos) << ms_last_error_detail();
+
+    a.close();
+    b.close();
+    std::error_code ignored;
+    std::filesystem::remove_all(root, ignored);
+}
+
 TEST(API, EncodeDecodeRoundtrip_WithEncryption) {
     const TempFile input("api_enc_input.bin");
     const TempFile encoded("api_enc.mkv");

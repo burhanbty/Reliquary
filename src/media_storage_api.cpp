@@ -35,6 +35,7 @@
 #include <span>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include "chunker.h"
@@ -62,6 +63,34 @@
 static HashAlgorithm to_internal_hash(ms_hash_algorithm_t algo);
 
 namespace {
+    // Most recent failure description for ms_last_error_detail(); per thread
+    // so GUI workers and the CLI never see each other's text. UTF-8, like
+    // every path the API receives.
+    thread_local std::string last_error_detail;
+
+    void clear_error_detail() noexcept {
+        last_error_detail.clear();
+    }
+
+    void set_error_detail(const char *text) noexcept {
+        try {
+            last_error_detail.assign(text ? text : "");
+        } catch (...) {
+            last_error_detail.clear();
+        }
+    }
+
+    void set_error_detail(const std::string_view what,
+                          const std::string_view path) noexcept {
+        try {
+            last_error_detail.assign(what);
+            last_error_detail.append(": ");
+            last_error_detail.append(path);
+        } catch (...) {
+            last_error_detail.clear();
+        }
+    }
+
     constexpr double bytes_per_mib = 1024.0 * 1024.0;
 
     constexpr const char *stage_names[MS_PERF_STAGE_COUNT] = {
@@ -509,6 +538,7 @@ ms_status_t ms_estimate_encode(
     const ms_encode_options_t *options,
     const int enable_probe,
     ms_encoding_estimate_t *estimate) {
+    clear_error_detail();
     if (!options || !estimate || !options->input_path ||
         !options->output_path || options->input_path[0] == '\0' ||
         options->output_path[0] == '\0') {
@@ -527,17 +557,23 @@ ms_status_t ms_estimate_encode(
             make_preflight_request(*options, enable_probe != 0));
         copy_preflight_estimate(internal, *estimate);
         if (internal.error == "input file was not found") {
+            set_error_detail("input file does not exist", options->input_path);
             return MS_ERR_FILE_NOT_FOUND;
         }
         return MS_OK;
-    } catch (const std::invalid_argument &) {
+    } catch (const std::invalid_argument &error) {
+        set_error_detail(error.what());
         return MS_ERR_INVALID_ARGS;
+    } catch (const std::exception &error) {
+        set_error_detail(error.what());
+        return MS_ERR_IO;
     } catch (...) {
         return MS_ERR_IO;
     }
 }
 
 ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
+    clear_error_detail();
     if (!options || !options->input_path || !options->output_path) {
         return MS_ERR_INVALID_ARGS;
     }
@@ -566,6 +602,7 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
     }
 
     if (!std::filesystem::exists(input_path)) {
+        set_error_detail("input file does not exist", input_path);
         return MS_ERR_FILE_NOT_FOUND;
     }
 
@@ -609,6 +646,7 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
         return MS_ERR_PREFLIGHT_STALE;
     }
     if (!start_validation.can_start_encoding) {
+        set_error_detail(start_validation.error, output_path);
         if (start_validation.disk_space_sufficient.has_value() &&
             !*start_validation.disk_space_sufficient) {
             return MS_ERR_INSUFFICIENT_DISK;
@@ -648,8 +686,12 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
                 result, *preflight, statistics.output_bytes,
                 preflight_duration_seconds);
             return MS_OK;
-        } catch (const std::invalid_argument &) {
+        } catch (const std::invalid_argument &error) {
+            set_error_detail(error.what());
             return MS_ERR_INVALID_ARGS;
+        } catch (const std::exception &error) {
+            set_error_detail(error.what());
+            return MS_ERR_ENCODE_FAILED;
         } catch (...) {
             return MS_ERR_ENCODE_FAILED;
         }
@@ -665,6 +707,7 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
         reader_storage = std::make_unique<FileChunkReader>(
             input_path.c_str(), chunk_size);
     } catch (...) {
+        set_error_detail("could not open input file for reading", input_path);
         return MS_ERR_IO;
     }
     const FileChunkReader &reader = *reader_storage;
@@ -804,6 +847,11 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
                 &profiler, PerformanceStage::MuxDiskWrite);
             safe_output.commit();
         }
+    } catch (const std::exception &error) {
+        // VideoEncoder and SafeOutputFile name the path they failed to open.
+        set_error_detail(error.what());
+        if (encrypt) secure_zero(std::span<std::byte>(key));
+        return MS_ERR_ENCODE_FAILED;
     } catch (...) {
         if (encrypt) secure_zero(std::span<std::byte>(key));
         return MS_ERR_ENCODE_FAILED;
@@ -828,6 +876,7 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
 }
 
 ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) try {
+    clear_error_detail();
     if (!options || !options->input_path || !options->output_path) {
         return MS_ERR_INVALID_ARGS;
     }
@@ -837,12 +886,15 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
     PerformanceProfiler profiler;
 
     if (!std::filesystem::exists(input_path)) {
+        set_error_detail("input video does not exist", input_path);
         return MS_ERR_FILE_NOT_FOUND;
     }
 
     // Do this before opening a decoder or invoking progress, for every mode.
     // equivalent() covers filesystem aliases, symlinks and hardlinks.
     if (output_conflicts_with_input(input_path, output_path)) {
+        set_error_detail("output is the same file as the input video",
+                         output_path);
         return MS_ERR_INVALID_ARGS;
     }
 
@@ -890,8 +942,12 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
                 case FastLocalErrorCode::InvalidFormat:
                     return MS_ERR_CORRUPT;
                 default:
+                    set_error_detail(error.what());
                     return MS_ERR_IO;
             }
+        } catch (const std::exception &error) {
+            set_error_detail(error.what());
+            return MS_ERR_DECODE_FAILED;
         } catch (...) {
             return MS_ERR_DECODE_FAILED;
         }
@@ -952,6 +1008,10 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
 
         total_frames_read = video_decoder.frames_read();
         high_capacity_decoded = video_decoder.block_size() == 4;
+    } catch (const std::exception &error) {
+        // VideoDecoder names the input video it could not open.
+        set_error_detail(error.what());
+        return MS_ERR_DECODE_FAILED;
     } catch (...) {
         return MS_ERR_DECODE_FAILED;
     }
@@ -989,6 +1049,12 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
                         frames, frames, options->progress_user) != 0) return false;
                 return !output_conflicts_with_input(input_path, output_path);
             }, &output_size)) {
+        set_error_detail(
+            decoder.is_encrypted()
+                ? "could not decrypt (check the password) or write the "
+                  "recovered file"
+                : "could not write the recovered file",
+            output_path);
         if (decoder.is_encrypted()) decoder.clear_decrypt_key();
         return MS_ERR_DECODE_FAILED;
     }
@@ -1007,12 +1073,16 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
     }
 
     return MS_OK;
-} catch (...) {
+} catch (const std::exception &error) {
     // Filesystem and allocation failures must not escape the C API.
+    set_error_detail(error.what());
+    return MS_ERR_IO;
+} catch (...) {
     return MS_ERR_IO;
 }
 
 ms_status_t ms_stream_encode(const ms_stream_encode_options_t *options, ms_result_t *result) {
+    clear_error_detail();
     if (!options || !options->input_path || !options->stream_url) {
         return MS_ERR_INVALID_ARGS;
     }
@@ -1191,6 +1261,7 @@ ms_status_t ms_stream_encode(const ms_stream_encode_options_t *options, ms_resul
 }
 
 ms_status_t ms_stream_decode(const ms_stream_decode_options_t *options, ms_result_t *result) {
+    clear_error_detail();
     if (!options || !options->stream_url || !options->output_path) {
         return MS_ERR_INVALID_ARGS;
     }
@@ -1333,6 +1404,10 @@ const char *ms_status_string(const ms_status_t status) {
         case MS_ERR_CORRUPT: return "corrupted Fast Local data";
         default:                 return "unknown error";
     }
+}
+
+const char *ms_last_error_detail(void) {
+    return last_error_detail.c_str();
 }
 
 const char *ms_version(void) {

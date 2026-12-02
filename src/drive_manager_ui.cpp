@@ -370,6 +370,14 @@ static void emit_performance_report(WorkerThread *thread,
         QString::fromUtf8(report.data()).trimmed());
 }
 
+// The C API names the path it could not open; the text is UTF-8.
+static void emit_error_detail(WorkerThread *thread) {
+    if (const char *detail = ms_last_error_detail(); detail && *detail) {
+        emit thread->logMessage(
+            QString("Details: %1").arg(QString::fromUtf8(detail)));
+    }
+}
+
 static QString format_bytes(const uint64_t bytes) {
     static constexpr const char *units[] = {
         "B", "KiB", "MiB", "GiB", "TiB"};
@@ -455,6 +463,7 @@ void WorkerThread::run() {
             emit operationCompleted(
                 true, "Encoding completed successfully", MS_OK);
         } else {
+            emit_error_detail(this);
             emit operationCompleted(
                 false, QString("Error: %1").arg(ms_status_string(status)),
                 status);
@@ -484,6 +493,7 @@ void WorkerThread::run() {
             emit operationCompleted(
                 true, "Decoding completed successfully", MS_OK);
         } else {
+            emit_error_detail(this);
             emit operationCompleted(
                 false, QString("Error: %1").arg(ms_status_string(status)),
                 status);

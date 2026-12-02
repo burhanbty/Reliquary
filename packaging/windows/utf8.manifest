@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Reliquary executables run with the UTF-8 active code page (Windows 10 1903+).
+  argv, narrow CRT/Win32 "A" APIs, std::filesystem narrow conversions, Qt's
+  local 8-bit codec and FFmpeg's char* paths then all agree on UTF-8, so
+  folder and file names such as "Yedekler_Önemli" work end to end.
+  The linker merges this fragment into its generated manifest (UAC settings
+  are kept). Older Windows versions ignore the element and keep the ANSI
+  code page.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

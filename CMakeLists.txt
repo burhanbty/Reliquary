@@ -24,6 +24,27 @@ option(BUILD_TESTS "Build test suite" OFF)
 option(MEDIA_STORAGE_STATIC_BINARIES "Build fully static executables" OFF)
 option(BUILD_GUI "Build the Qt GUI executable" ON)
 
+# On Windows every Reliquary executable (CLI, GUI and test programs) runs with
+# the UTF-8 active code page, so argv, narrow CRT/Win32 file APIs,
+# std::filesystem narrow conversions, Qt's local 8-bit codec and FFmpeg's
+# char* paths all use the same encoding. Without it, a folder such as
+# "Yedekler_Önemli" reached FFmpeg as ANSI bytes and the encode failed.
+set(RELIQUARY_UTF8_MANIFEST
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/utf8.manifest")
+function(reliquary_use_utf8_code_page target)
+    if (NOT WIN32)
+        return()
+    endif ()
+    if (MSVC)
+        # The linker merges .manifest sources into its generated manifest.
+        target_sources(${target} PRIVATE "${RELIQUARY_UTF8_MANIFEST}")
+    else ()
+        message(WARNING
+                "${target}: the UTF-8 active code page manifest is only "
+                "embedded with MSVC; non-ASCII paths may fail with this toolchain")
+    endif ()
+endfunction()
+
 find_package(PkgConfig REQUIRED)
 find_package(OpenMP REQUIRED)
 if (BUILD_GUI)
@@ -65,8 +86,10 @@ else ()
 endif ()
 
 add_executable(media_storage)
+reliquary_use_utf8_code_page(media_storage)
 if (BUILD_GUI)
     add_executable(media_storage_gui)
+    reliquary_use_utf8_code_page(media_storage_gui)
     if (WIN32)
         enable_language(RC)
         set(RELIQUARY_WINDOWS_ICON "" CACHE FILEPATH "Approved Reliquary Windows icon")

@@ -61,7 +61,15 @@ void VideoDecoder::init_decoder(const std::string &input_path) {
         ret = avformat_open_input(&format_ctx_, input_path.c_str(), nullptr, nullptr);
     }
     if (ret < 0) {
-        throw std::runtime_error("Failed to open input file");
+        char reason[AV_ERROR_MAX_STRING_SIZE] = {};
+        av_strerror(ret, reason, sizeof(reason));
+        // Name local files; stream URLs may carry a stream key.
+        if (input_path.find("://") != std::string::npos) {
+            throw std::runtime_error(
+                std::string("could not open input stream (") + reason + ")");
+        }
+        throw std::runtime_error(
+            "could not open input video: " + input_path + " (" + reason + ")");
     }
 
     {

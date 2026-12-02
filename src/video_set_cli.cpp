@@ -804,7 +804,12 @@ int do_encode(const Options &options) {
             part.local_encode_state = "Failed";
             part.notes = ms_status_string(status);
             save_manifest();
-            throw std::runtime_error("part encode failed: " + std::string(ms_status_string(status)));
+            // The detail names the path that failed; keep it out of the
+            // manifest, which must not carry absolute local paths.
+            std::string reason = ms_status_string(status);
+            if (const char *detail = ms_last_error_detail(); detail && *detail)
+                reason += std::string(" (") + detail + ")";
+            throw std::runtime_error("part encode failed: " + reason);
         }
         check_encode_tree(staging);
         atomic_publish_with_optional_replace(

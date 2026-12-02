@@ -19,6 +19,24 @@
 #ifndef MEDIA_STORAGE_H
 #define MEDIA_STORAGE_H
 
+/*
+ * Text and path encoding
+ * ----------------------
+ * Every char* path in this API (input_path, output_path and the JSON
+ * writers' output_path) is a NUL-terminated UTF-8 string, on every platform.
+ * Text the library returns (ms_last_error_detail) is UTF-8 as well.
+ *
+ * On Windows the library opens files through narrow CRT, Win32 and FFmpeg
+ * calls, which follow the process active code page. Reliquary's executables
+ * embed a manifest that sets activeCodePage to UTF-8 (Windows 10 1903 or
+ * later), so UTF-8 paths with Turkish letters, other non-ASCII text or
+ * emoji work end to end. A host application that loads media_storage.dll
+ * must do the same (packaging/windows/utf8.manifest); with a legacy ANSI
+ * code page only ASCII paths are reliable. In Qt, pass
+ * QString::toStdString() (UTF-8), not toLocal8Bit() from a non-UTF-8
+ * process.
+ */
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -350,6 +368,17 @@ MS_API ms_status_t ms_stream_decode(const ms_stream_decode_options_t *options, m
  * The returned pointer is valid for the lifetime of the program.
  */
 MS_API const char *ms_status_string(ms_status_t status);
+
+/**
+ * Describe why the most recent ms_encode, ms_estimate_encode or ms_decode
+ * call on the calling thread failed, naming the path involved when it is
+ * known, e.g. "could not open output video for writing: C:\\...\\c.mkv
+ * (No such file or directory)". Returns "" when that call succeeded or no
+ * detail is available. The text is UTF-8 and stays valid until the next
+ * API call on the same thread. ms_stream_encode and ms_stream_decode only
+ * clear it.
+ */
+MS_API const char *ms_last_error_detail(void);
 
 /**
  * Return the library version string (e.g. "1.0.0").

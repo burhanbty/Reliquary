@@ -36,6 +36,7 @@ add_executable(media_storage_tests
         test_instant_recovery.cpp
         test_youtube_sync.cpp
 )
+reliquary_use_utf8_code_page(media_storage_tests)
 
 target_link_libraries(media_storage_tests PRIVATE
         media_storage_core
@@ -84,6 +85,7 @@ if (TARGET media_storage_gui)
             "${CMAKE_SOURCE_DIR}/src/youtube_network_service.cpp"
             "${CMAKE_SOURCE_DIR}/src/youtube_network_service.h"
     )
+    reliquary_use_utf8_code_page(media_storage_youtube_network_tests)
     set_target_properties(media_storage_youtube_network_tests
             PROPERTIES AUTOMOC ON)
     target_include_directories(media_storage_youtube_network_tests PRIVATE
@@ -102,6 +104,7 @@ if (TARGET media_storage_gui)
             "${CMAKE_SOURCE_DIR}/src/interface_language.cpp"
             "${CMAKE_SOURCE_DIR}/src/interface_language.h"
     )
+    reliquary_use_utf8_code_page(media_storage_ui_language_tests)
     target_include_directories(media_storage_ui_language_tests PRIVATE
             "${CMAKE_SOURCE_DIR}/src")
     target_compile_definitions(media_storage_ui_language_tests PRIVATE
@@ -124,6 +127,7 @@ if (TARGET media_storage_gui)
             "${CMAKE_SOURCE_DIR}/src/brand_intro.cpp"
             "${CMAKE_SOURCE_DIR}/src/brand_intro.h"
     )
+    reliquary_use_utf8_code_page(media_storage_ui_visual_identity_tests)
     target_include_directories(media_storage_ui_visual_identity_tests PRIVATE
             "${CMAKE_SOURCE_DIR}/src")
     target_compile_definitions(media_storage_ui_visual_identity_tests PRIVATE
@@ -148,6 +152,7 @@ if (TARGET media_storage_gui)
             "${CMAKE_SOURCE_DIR}/src/result_card.cpp"
             "${CMAKE_SOURCE_DIR}/src/result_card.h"
     )
+    reliquary_use_utf8_code_page(media_storage_result_card_tests)
     target_include_directories(media_storage_result_card_tests PRIVATE
             "${CMAKE_SOURCE_DIR}/src")
     target_compile_definitions(media_storage_result_card_tests PRIVATE
@@ -179,6 +184,7 @@ add_test(
 )
 
 add_executable(fake_ytdlp fake_ytdlp.cpp)
+reliquary_use_utf8_code_page(fake_ytdlp)
 set_target_properties(fake_ytdlp PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
@@ -243,6 +249,17 @@ add_test(
         "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_video_set_integration"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli_video_set.cmake"
 )
+
+# Turkish letters, spaces and an emoji in every folder and file name; this
+# failed before the executables opted into the UTF-8 active code page.
+add_test(
+        NAME CLI.UnicodePaths
+        COMMAND ${CMAKE_COMMAND}
+        "-DCLI=$<TARGET_FILE:media_storage>"
+        "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_unicode"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli_unicode_paths.cmake"
+)
+set_tests_properties(CLI.UnicodePaths PROPERTIES TIMEOUT 180)
 
 set(_resume_security_cases normal_resume encrypted_resume completed_resume partial_resume
     traversal traversal_overwrite absolute rooted drive unc ads subdirectory
