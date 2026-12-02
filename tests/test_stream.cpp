@@ -22,6 +22,7 @@
 #include "decoder.h"
 #include "encoder.h"
 #include "stream.h"
+#include "test_temp_path.h"
 #include "video_decoder.h"
 #include "video_encoder.h"
 
@@ -53,14 +54,22 @@ namespace {
         return data;
     }
 
+    // `name` only labels the file; the actual path is unique per process so
+    // concurrent ctest processes never share an input or video file.
     struct TempFile {
         const std::string path;
 
         explicit TempFile(const std::string &name)
-            : path((std::filesystem::temp_directory_path() / name).string()) {
+            : path(test_temp::unique_path(
+                       std::filesystem::path(name).stem().string(),
+                       std::filesystem::path(name).extension().string())
+                       .string()) {
         }
 
-        ~TempFile() { std::filesystem::remove(path); }
+        ~TempFile() {
+            std::error_code ignored;
+            std::filesystem::remove(path, ignored);
+        }
     };
 
     void write_file(const std::string &path, const std::vector<std::byte> &data) {
