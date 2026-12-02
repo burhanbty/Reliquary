@@ -2929,26 +2929,28 @@ AnalysisOutcome analyze_case_video_record(
             "Not enough valid source/repair packets";
     } else {
         try {
-            const std::filesystem::path restored =
+            // The recovered payload is only hashed, never kept. Suite and
+            // case ids repeat across processes that create a suite in the
+            // same second, so a name built from them alone is shared in the
+            // temp directory: another Test Lab run could overwrite, replace
+            // or delete the copy while it is hashed. Hash the uniquely named
+            // partial instead of publishing it; `scratch` removes it on
+            // every path out of this block.
+            const SafeOutputFile scratch(
                 std::filesystem::temp_directory_path() /
                 ("vidstorex-testlab-" + manifest.suite_id + "-" +
-                 test_case.test_case_id + ".bin");
-            {
-                SafeOutputFile safe(restored);
-                if (!decoder.write_assembled_file(
-                        safe.partial_path().string(),
-                        static_cast<uint32_t>(expected_chunks)))
-                    throw std::runtime_error(
-                        "Could not assemble recovered payload");
-                safe.commit();
-            }
+                 test_case.test_case_id + ".bin"));
+            const std::filesystem::path &restored = scratch.partial_path();
+            if (!decoder.write_assembled_file(
+                    restored.string(),
+                    static_cast<uint32_t>(expected_chunks)))
+                throw std::runtime_error(
+                    "Could not assemble recovered payload");
             result.decode_completed = true;
             result.restored_sha256 = sha256_file(restored);
             result.sha256_match =
                 result.restored_sha256 ==
                 test_case.input_sha256;
-            std::error_code ignored;
-            std::filesystem::remove(restored, ignored);
             result.final_status = result.sha256_match
                 ? FinalStatus::Pass : FinalStatus::CorruptOutput;
             if (!result.sha256_match)

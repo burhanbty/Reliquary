@@ -695,6 +695,54 @@ TEST_F(TestLabTest,
     EXPECT_TRUE(has_real);
 }
 
+// Suite ids are the creation second plus a per-process sequence, so two
+// Test Lab processes started in the same second share suite and case ids.
+// The verification copy of the recovered payload lives in the shared temp
+// directory and must not be named after those ids alone: a shared name let
+// one run overwrite, replace or delete another run's copy while hashing it.
+TEST_F(TestLabTest, VerificationCopyIsPrivateToEachAnalysis) {
+    using namespace youtube_test_lab;
+    MatrixOptions matrix;
+    matrix.repair_percentages = {20.0};
+    matrix.input_variants = {{DataType::Random, 8 * 1024}};
+    matrix.resolutions = {{640, 480}};
+    const auto generated = create_suite(
+        root, "scratch-test", matrix, true);
+    const auto suite_root =
+        root / "youtube_test_lab" / generated.suite_id;
+    const auto &test_case = generated.cases.front();
+    ASSERT_TRUE(test_case.candidate_ready_for_youtube)
+        << test_case.notes;
+
+    // Occupy the name another same-second process would derive.
+    const auto shared_name =
+        std::filesystem::temp_directory_path() /
+        ("vidstorex-testlab-" + generated.suite_id + "-" +
+         test_case.test_case_id + ".bin");
+    const bool created_obstacle =
+        std::filesystem::create_directory(shared_name);
+    ASSERT_TRUE(std::filesystem::is_directory(shared_name));
+    struct RemoveObstacle {
+        std::filesystem::path path;
+        bool owned;
+        ~RemoveObstacle() {
+            std::error_code ignored;
+            if (owned) std::filesystem::remove_all(path, ignored);
+        }
+    } cleanup{shared_name, created_obstacle};
+
+    const auto outcome = analyze_real_video(
+        suite_root / "manifest.json", test_case.test_case_id,
+        suite_root / test_case.upload_candidate_path, {});
+    ASSERT_TRUE(outcome.recorded) << outcome.message;
+    EXPECT_TRUE(outcome.result.decode_completed)
+        << outcome.result.error_message;
+    EXPECT_TRUE(outcome.result.sha256_match);
+    EXPECT_EQ(outcome.result.final_status, FinalStatus::Pass);
+    EXPECT_TRUE(std::filesystem::is_directory(shared_name));
+    EXPECT_TRUE(std::filesystem::is_empty(shared_name));
+}
+
 TEST_F(TestLabTest,
        DeduplicateDryRunApplyBackupAndIdempotency) {
     using namespace youtube_test_lab;
