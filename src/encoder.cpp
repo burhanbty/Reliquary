@@ -17,7 +17,10 @@
 #include "encoder.h"
 
 #include "configuration.h"
+#include "crypto.h"
 #include "libs/wirehair/wirehair.h"
+
+#include <sodium.h>
 
 #include <algorithm>
 #include <cmath>
@@ -29,10 +32,9 @@
 static std::once_flag ensure_init;
 
 std::array<std::byte, 16> make_encoding_file_id() {
+    ensure_sodium_init();
     std::array<std::byte, 16> id{};
-    for (std::size_t i = 0; i < id.size(); ++i) {
-        id[i] = static_cast<std::byte>(i);
-    }
+    randombytes_buf(id.data(), id.size());
     return id;
 }
 

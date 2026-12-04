@@ -541,7 +541,8 @@ namespace {
             result.minimum_bytes = probe_file_bytes;
             result.maximum_bytes = probe_file_bytes;
             result.method =
-                "complete bounded FFV1 encode (exact for this input)";
+                "complete bounded FFV1 probe encode "
+                "(per-encode random file id may vary output size slightly)";
             return result;
         }
 

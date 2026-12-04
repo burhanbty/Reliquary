@@ -839,6 +839,14 @@ build\Release\media_storage.exe decode output.mkv restored.rar --password "your-
 
 Avoid exposing sensitive passwords in shared terminal history or logs.
 
+> **Security note:** Versions prior to the random file-ID fix reused a
+> constant 16-byte file ID as both the Argon2id salt and the XChaCha20-Poly1305
+> nonce prefix. Archives encrypted before that fix with the same password
+> (including multi-part encrypted Video Sets) reused keystreams across matching
+> chunk indices and should be treated as weakened; sensitive archives should be
+> re-encoded with the fixed version. Existing archives encrypted with older
+> versions remain decodable.
+
 ### Public C API preflight
 
 `ms_estimate_encode` returns a versioned `ms_encoding_estimate_t` with
