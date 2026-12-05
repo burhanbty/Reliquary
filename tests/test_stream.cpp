@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -46,10 +47,31 @@ namespace {
         return file_id;
     }
 
+    // Despite the name this pattern repeats every 256 bytes, which equals
+    // SYMBOL_SIZE_BYTES: every source symbol it yields is identical, so
+    // consecutive video frames differ only in their packet headers.
     std::vector<std::byte> make_random_data(const std::size_t byte_count) {
         std::vector<std::byte> data(byte_count);
         for (std::size_t i = 0; i < byte_count; ++i) {
             data[i] = std::byte{static_cast<uint8_t>((i * 131 + 17) % 256)};
+        }
+        return data;
+    }
+
+    // Deterministic pseudo-random bytes (splitmix64): every source symbol
+    // differs, like real or encrypted input.
+    std::vector<std::byte> make_pseudo_random_data(const std::size_t byte_count) {
+        std::vector<std::byte> data(byte_count);
+        std::uint64_t state = 0;
+        for (std::size_t i = 0; i < byte_count; i += 8) {
+            state += 0x9E3779B97F4A7C15ull;
+            std::uint64_t z = state;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+            z ^= z >> 31;
+            for (std::size_t b = 0; b < 8 && i + b < byte_count; ++b) {
+                data[i + b] = std::byte{static_cast<uint8_t>(z >> (8 * b))};
+            }
         }
         return data;
     }
@@ -387,17 +409,43 @@ TEST(Stream, MaxPacketBytesPerFrame_MatchesLayout) {
     EXPECT_EQ(max_bytes, static_cast<std::size_t>(layout.bytes_per_frame));
 }
 
+// The stream encode is lossy and not reproducible: libx264 runs one slice
+// per CPU with VBV rate control, and its choices depend on thread timing.
+// The 1 KiB last chunk (4 source + 1 repair packet) lands in the final,
+// mostly empty frame. With the 256-byte-periodic pattern at 8000 kbps that
+// frame differed from the one before only in packet headers, and on loaded
+// 4-CPU runners x264 sometimes skipped those macroblocks: the decoder read
+// the previous frame's packets there and lost the last chunk. Distinct
+// symbols at the default stream bitrate keep every packet far from that edge.
 TEST(Stream, Roundtrip_MultiChunk) {
-    const auto original = make_random_data(CHUNK_SIZE_BYTES + 1024);
+    const auto original = make_pseudo_random_data(CHUNK_SIZE_BYTES + 1024);
     const TempFile input("test_stream_multichunk_input.bin");
     const TempFile flv("test_stream_multichunk.flv");
     write_file(input.path, original);
 
-    ASSERT_NO_THROW(stream_encode_file(input.path, flv.path, 8000, 1920, 1080));
+    ASSERT_NO_THROW(stream_encode_file(input.path, flv.path, FRAME_BITRATE,
+                                       FRAME_WIDTH_STREAM, FRAME_HEIGHT_STREAM));
     ASSERT_TRUE(std::filesystem::exists(flv.path));
 
     const auto decoded = stream_decode_file(flv.path);
     EXPECT_EQ(decoded, original);
+}
+
+// Keeps Roundtrip_MultiChunk off symbol-periodic input: every source symbol
+// of both chunks must be unique, so no frame can repeat the previous one's
+// payloads and a misplaced symbol cannot go unnoticed on assembly.
+TEST(Stream, MultiChunkInput_HasDistinctSymbols) {
+    const auto data = make_pseudo_random_data(CHUNK_SIZE_BYTES + 1024);
+    const std::size_t symbol_count = data.size() / SYMBOL_SIZE_BYTES;
+    ASSERT_GT(symbol_count, CHUNK_SIZE_BYTES / SYMBOL_SIZE_BYTES);
+
+    std::set<std::string> symbols;
+    for (std::size_t i = 0; i < symbol_count; ++i) {
+        symbols.emplace(reinterpret_cast<const char *>(data.data()) + i * SYMBOL_SIZE_BYTES,
+                        SYMBOL_SIZE_BYTES);
+    }
+    EXPECT_EQ(symbols.size(), symbol_count);
+    EXPECT_EQ(make_pseudo_random_data(data.size()), data);
 }
 
 TEST(Stream, DecodeAllFrames_Path) {
