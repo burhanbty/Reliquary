@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QImage>
 #include <QLabel>
+#include <QListWidget>
 #include <QMainWindow>
 #include <QPainter>
 #include <QPalette>
@@ -384,6 +385,59 @@ TEST(UiVisualIdentity, RecentEntryLayoutKeepsTextAndStatusSeparate) {
         EXPECT_GE(entry.height(), 58);
         EXPECT_LE(entry.height(), 110);
     }
+}
+
+TEST(UiVisualIdentity, RecentStatusBadgeKeepsItsFillInsideRecentList) {
+    // QLabel is a QFrame; the list rule that clears entry frames must not
+    // also erase the status badge's tinted pill.
+    QListWidget list;
+    list.setObjectName(QStringLiteral("videoSetRecentList"));
+    list.setStyleSheet(vidstorex_ui::applicationStyleSheet(list.palette()));
+    auto *item = new QListWidgetItem(&list);
+    auto *entry = new VidStoreXRecentEntry(
+        QStringLiteral("source.bin"), QStringLiteral("4 parts"),
+        QStringLiteral("Ready for YouTube"), "info");
+    list.setItemWidget(item, entry);
+    item->setSizeHint(entry->sizeHint());
+    const QImage image = render(list, {520, entry->sizeHint().height() + 12});
+    QLabel *status = entry->statusLabel();
+    // Inside the badge's left padding: fill only, never glyph pixels.
+    const QPoint badge = status->mapTo(&list, QPoint(2, status->height() / 2));
+    const QPoint outside(list.width() - 24, badge.y());
+    ASSERT_TRUE(image.rect().contains(badge));
+    EXPECT_EQ(qAlpha(image.pixel(badge)), 255);
+    EXPECT_NE(image.pixel(badge), image.pixel(outside));
+}
+
+TEST(UiVisualIdentity, DisabledTextIsDimmerThanMutedButLegible) {
+    const QPalette dark = vidstorex_ui::obsidianPalette(QPalette());
+    QPalette light;
+    light.setColor(QPalette::Window, QColor("#F4F1EB"));
+    light.setColor(QPalette::Base, QColor("#FFFDF8"));
+    light.setColor(QPalette::WindowText, QColor("#24211D"));
+    for (const auto &palette : {dark, light}) {
+        const auto t = vidstorex_ui::themeTokens(palette);
+        EXPECT_GE(contrast(t.textDisabled, t.surfaceBase), 3.0);
+        EXPECT_LT(contrast(t.textDisabled, t.surfaceBase),
+                  contrast(t.textMuted, t.surfaceBase));
+    }
+}
+
+TEST(UiVisualIdentity, VerifiedBadgeAndFolderIconUseThemeArtwork) {
+    const QPalette palette = vidstorex_ui::obsidianPalette(QPalette());
+    const QPixmap badge = vidstorex_ui::verifiedBadge(palette, 36, 2.0);
+    EXPECT_EQ(badge.deviceIndependentSize().toSize(), QSize(36, 36));
+    const QImage pixels = badge.toImage();
+    const QColor success = vidstorex_ui::themeTokens(palette).success;
+    bool hasSuccessInk = false;
+    for (int y = 0; y < pixels.height() && !hasSuccessInk; ++y)
+        for (int x = 0; x < pixels.width() && !hasSuccessInk; ++x) {
+            const QColor c = pixels.pixelColor(x, y);
+            hasSuccessInk = c.alpha() == 255 && c.rgb() == success.rgb();
+        }
+    EXPECT_TRUE(hasSuccessInk);
+    EXPECT_FALSE(vidstorex_ui::navigationIcon(
+        vidstorex_ui::NavigationSymbol::Folder, palette).isNull());
 }
 
 TEST(UiVisualIdentity, SurfaceHierarchyHasDistinctSemanticLevels) {

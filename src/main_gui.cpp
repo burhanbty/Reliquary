@@ -2450,7 +2450,7 @@ int main(int argc, char *argv[]) {
                             createResultCard,
                             QDir(root).filePath("create-result-card-tr.png"),
                             {QString::fromUtf8("source.bin"),
-                             QString::fromUtf8("High Capacity"),
+                             QString::fromUtf8("Yüksek Kapasite"),
                              QString::fromUtf8("Video Set Hazır"),
                              QString::fromUtf8("video oluşturuldu"),
                              QString::fromUtf8("Yerel doğrulama")},

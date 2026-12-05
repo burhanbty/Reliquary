@@ -3577,6 +3577,26 @@ Tüm parçaları tek bir oynatma listesine ekleyin</translation>
         <source>VidStoreX result card preview</source>
         <translation type="vanished">VidStoreX sonuç kartı önizlemesi</translation>
     </message>
+    <message>
+        <location filename="../src/result_card.cpp" line="58"/>
+        <source>Resilient</source>
+        <translation>Dayanıklı</translation>
+    </message>
+    <message>
+        <location filename="../src/result_card.cpp" line="59"/>
+        <source>High Capacity</source>
+        <translation>Yüksek Kapasite</translation>
+    </message>
+    <message>
+        <location filename="../src/result_card.cpp" line="60"/>
+        <source>New Video Set</source>
+        <translation>Yeni Video Set</translation>
+    </message>
+    <message>
+        <location filename="../src/result_card.cpp" line="61"/>
+        <source>Next step</source>
+        <translation>Sonraki adım</translation>
+    </message>
 </context>
 <context>
     <name>youtube_sync::YouTubeNetworkService</name>

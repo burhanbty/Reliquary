@@ -818,6 +818,9 @@ VidStoreXRecentEntry::VidStoreXRecentEntry(
     const char *statusState, QWidget *parent)
     : QFrame(parent) {
     setAttribute(Qt::WA_TransparentForMouseEvents);
+    // Lets the list stylesheet clear this frame without also matching the
+    // status QLabel (a QFrame subclass) and erasing its badge background.
+    setProperty("recentEntry", true);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 8, 10, 8);
     layout->setSpacing(12);
@@ -889,10 +892,15 @@ void VidStoreXStepper::paintEvent(QPaintEvent *) {
     const int segment = width() / count;
     const bool shortHeight = property("heightDensity").toString() ==
         QStringLiteral("short");
-    const int box = qMin(shortHeight ? 24 : 26, height() - 16);
-    const int boxY = 2;
     QFont labelFont = font();
     labelFont.setPointSizeF(qMax(8.0, labelFont.pointSizeF() - 1.0));
+    // Reserve a full line (ascent + descent) for the label so descenders such
+    // as g, y, ç and ş are never clipped; the number box yields instead.
+    constexpr int boxY = 1;
+    constexpr int labelGap = 2;
+    const int labelHeight = QFontMetrics(labelFont).height();
+    const int box = qBound(16, height() - boxY - labelGap - labelHeight,
+                           shortHeight ? 24 : 26);
     for (int i = 0; i < count; ++i) {
         const int center = segment * i + segment / 2;
         const QRect numberRect(center - box / 2, boxY, box, box);
@@ -929,8 +937,8 @@ void VidStoreXStepper::paintEvent(QPaintEvent *) {
         }
         p.setFont(labelFont);
         p.setPen(current ? t.textPrimary : t.textSecondary);
-        p.drawText(QRect(segment * i + 2, boxY + box + 2,
-                         segment - 4, height() - boxY - box - 2),
+        p.drawText(QRect(segment * i + 2, boxY + box + labelGap,
+                         segment - 4, height() - boxY - box - labelGap),
                    Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine,
                    p.fontMetrics().elidedText(steps_[i], Qt::ElideRight,
                                               segment - 8));

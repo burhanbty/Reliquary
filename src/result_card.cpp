@@ -55,6 +55,10 @@ namespace {
     QT_TRANSLATE_NOOP("VidStoreXResultCard", "Created with Reliquary"),
     QT_TRANSLATE_NOOP("VidStoreXResultCard", "Most Reliable"),
     QT_TRANSLATE_NOOP("VidStoreXResultCard", "Fewer Videos"),
+    QT_TRANSLATE_NOOP("VidStoreXResultCard", "Resilient"),
+    QT_TRANSLATE_NOOP("VidStoreXResultCard", "High Capacity"),
+    QT_TRANSLATE_NOOP("VidStoreXResultCard", "New Video Set"),
+    QT_TRANSLATE_NOOP("VidStoreXResultCard", "Next step"),
     QT_TRANSLATE_NOOP("VidStoreXResultCard", "Show file name"),
     QT_TRANSLATE_NOOP("VidStoreXResultCard", "Show file size"),
     QT_TRANSLATE_NOOP("VidStoreXResultCard", "Show profile"),
@@ -120,10 +124,10 @@ QString cleanFileName(const QString &path) {
 
 QString profileDisplay(const QString &profile) {
     if (profile.compare(QStringLiteral("resilient"), Qt::CaseInsensitive) == 0)
-        return QStringLiteral("Resilient · ") + t("Most Reliable");
+        return t("Resilient") + QStringLiteral(" · ") + t("Most Reliable");
     if (profile.compare(QStringLiteral("high-capacity"), Qt::CaseInsensitive) == 0 ||
         profile.compare(QStringLiteral("High Capacity"), Qt::CaseInsensitive) == 0)
-        return QStringLiteral("High Capacity · ") + t("Fewer Videos");
+        return t("High Capacity") + QStringLiteral(" · ") + t("Fewer Videos");
     return profile;
 }
 
@@ -133,9 +137,9 @@ QString shortSha(const QString &sha) {
 }
 
 QString formatSize(const Model &model) {
+    // Same unit style as the application window (e.g. "1,00 MiB").
     return QLocale(model.localeName).formattedDataSize(
-        static_cast<qint64>(model.fileSizeBytes), 1,
-        QLocale::DataSizeTraditionalFormat);
+        static_cast<qint64>(model.fileSizeBytes));
 }
 
 QString safeStem(QString name) {
@@ -387,7 +391,7 @@ QImage Renderer::render(const Model &model, const PrivacyOptions &privacy) {
     painter.drawText(QRectF(112, 202, 920, 34), Qt::AlignVCenter,
         model.type == Type::FileRecoveredExact
             ? t("Verified Recovery").toUpper()
-            : t("Video Set Ready").toUpper());
+            : t("New Video Set").toUpper());
     painter.setPen(theme.text);
     painter.setFont(font(base, model.type == Type::FileRecoveredExact ? 50 : 46,
                          QFont::Black));
@@ -462,7 +466,7 @@ QImage Renderer::render(const Model &model, const PrivacyOptions &privacy) {
         painter.setPen(theme.muted);
         painter.drawText(statusRight.adjusted(28, 18, -28, -78),
                          Qt::AlignLeft | Qt::AlignVCenter,
-                         t("Video Set Ready").toUpper());
+                         t("Next step").toUpper());
         painter.setFont(font(base, 31, QFont::Bold));
         painter.setPen(theme.accent);
         painter.drawText(statusRight.adjusted(28, 52, -28, -28),

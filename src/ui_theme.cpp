@@ -3,6 +3,8 @@
 #include <QWidget>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmap>
+#include <QtMath>
 
 namespace {
 
@@ -79,6 +81,7 @@ ThemeTokens themeTokens(const QPalette &palette) {
         result.textPrimary = QColor("#E6ECEE");
         result.textSecondary = QColor("#BDCBD0");
         result.textMuted = QColor("#9BAEB5");
+        result.textDisabled = QColor("#5F737C");
         result.accent = QColor("#64D3DC");
         result.accentHover = QColor("#A8EDF1");
         result.accentPressed = QColor("#49B7C1");
@@ -103,6 +106,7 @@ ThemeTokens themeTokens(const QPalette &palette) {
     result.textPrimary = text;
     result.textSecondary = mix(text, window, 0.34);
     result.textMuted = mix(text, window, 0.31);
+    result.textDisabled = mix(text, window, 0.50);
     result.accent = anchor;
     result.accentHover = anchor.darker(108);
     result.accentPressed = anchor.darker(122);
@@ -139,13 +143,16 @@ QPalette obsidianPalette(const QPalette &base) {
 }
 
 QIcon navigationIcon(const NavigationSymbol symbol, const QPalette &palette) {
+    return navigationIcon(symbol, themeTokens(palette).textSecondary);
+}
+
+QIcon navigationIcon(const NavigationSymbol symbol, const QColor &stroke) {
     QPixmap image(40, 40);
     image.setDevicePixelRatio(2);
     image.fill(Qt::transparent);
     QPainter p(&image);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(QPen(themeTokens(palette).textSecondary, 1.35,
-                  Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setPen(QPen(stroke, 1.35, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     switch (symbol) {
         case NavigationSymbol::Home: {
@@ -182,9 +189,45 @@ QIcon navigationIcon(const NavigationSymbol symbol, const QPalette &palette) {
                 p.drawLine(QPointF(0, 5), QPointF(0, 7)); p.restore();
             }
             break;
+        case NavigationSymbol::Folder: {
+            QPainterPath folder;
+            folder.moveTo(3, 15.5); folder.lineTo(3, 5); folder.lineTo(8, 5);
+            folder.lineTo(9.5, 7); folder.lineTo(17, 7); folder.lineTo(17, 15.5);
+            folder.closeSubpath();
+            p.drawPath(folder);
+            p.drawLine(QPointF(3, 9.5), QPointF(17, 9.5));
+            break;
+        }
     }
     p.end();
     return QIcon(image);
+}
+
+QPixmap verifiedBadge(const QPalette &palette, const int logicalSize,
+                      const qreal devicePixelRatio) {
+    const ThemeTokens t = themeTokens(palette);
+    const qreal ratio = qMax<qreal>(1.0, devicePixelRatio);
+    const int size = qMax(16, logicalSize);
+    QPixmap image(qCeil(size * ratio), qCeil(size * ratio));
+    image.setDevicePixelRatio(ratio);
+    image.fill(Qt::transparent);
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    QColor fill(t.success);
+    fill.setAlpha(t.dark ? 40 : 30);
+    p.setPen(QPen(t.success, 2.0));
+    p.setBrush(fill);
+    p.drawEllipse(QRectF(1.5, 1.5, size - 3.0, size - 3.0));
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(t.success, qMax<qreal>(2.0, size / 13.0),
+                  Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    QPainterPath check;
+    check.moveTo(size * 0.30, size * 0.52);
+    check.lineTo(size * 0.44, size * 0.66);
+    check.lineTo(size * 0.70, size * 0.37);
+    p.drawPath(check);
+    p.end();
+    return image;
 }
 
 QString applicationStyleSheet(const QPalette &palette) {
@@ -310,8 +353,8 @@ QString applicationStyleSheet(const QPalette &palette) {
         QListWidget#videoSetRecentFullList::item:selected {
             background: %4; color: %5; border: 1px solid %13;
         }
-        QListWidget#videoSetRecentList QFrame,
-        QListWidget#videoSetRecentFullList QFrame {
+        QListWidget#videoSetRecentList QFrame[recentEntry="true"],
+        QListWidget#videoSetRecentFullList QFrame[recentEntry="true"] {
             background: transparent; border: 0;
         }
         QLabel[recentTitle="true"] { font-size: 14px; font-weight: 700; color: %5; }
@@ -340,12 +383,14 @@ QString applicationStyleSheet(const QPalette &palette) {
             border: 2px solid %8;
         }
         QRadioButton::indicator {
-            width: 13px; height: 13px; background: %1;
-            border: 1px solid %14; border-radius: 7px;
+            width: 14px; height: 14px; background: %1;
+            border: 1px solid %14; border-radius: 8px;
         }
-        QRadioButton::indicator:hover { border: 2px solid %8; }
+        QRadioButton::indicator:hover {
+            width: 12px; height: 12px; border: 2px solid %8;
+        }
         QRadioButton::indicator:checked {
-            background: %1; border: 4px solid %8;
+            width: 6px; height: 6px; background: %11; border: 5px solid %8;
         }
         QRadioButton::indicator:disabled {
             background: %1; border-color: %13;
@@ -363,7 +408,10 @@ QString applicationStyleSheet(const QPalette &palette) {
         }
         QPushButton[vsxRole="danger"] { color: %17; border-color: %17; background: transparent; }
         QPushButton:disabled, QToolButton:disabled {
-            color: %7; background: %1; border-color: %13;
+            color: %24; background: transparent; border-color: %13;
+        }
+        QPushButton[vsxRole="primary"]:disabled {
+            color: %24; background: %1; border-color: %13;
         }
         QPushButton[nav="true"], QToolButton[nav="true"] {
             min-height: 34px; background: transparent; border: 0;
@@ -457,7 +505,7 @@ QString applicationStyleSheet(const QPalette &palette) {
              css(mix(t.surfaceBase, t.warning, t.dark ? 0.13 : 0.08)),
              css(mix(t.surfaceBase, t.error, t.dark ? 0.13 : 0.08)),
              css(mix(t.surfaceBase, t.info, t.dark ? 0.13 : 0.08)),
-             css(t.surfacePage), css(t.surfaceRecent));
+             css(t.surfacePage), css(t.surfaceRecent), css(t.textDisabled));
 }
 
 void applyTheme(QWidget *root) {

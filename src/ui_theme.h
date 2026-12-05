@@ -76,6 +76,8 @@ struct ThemeTokens final {
     QColor textPrimary;
     QColor textSecondary;
     QColor textMuted;
+    // Deliberately below textMuted so disabled controls read as unavailable.
+    QColor textDisabled;
     QColor accent;
     QColor accentHover;
     QColor accentPressed;
@@ -90,8 +92,13 @@ struct ThemeTokens final {
 
 [[nodiscard]] ThemeTokens themeTokens(const QPalette &palette);
 [[nodiscard]] QPalette obsidianPalette(const QPalette &base);
-enum class NavigationSymbol { Home, Create, Recover, Recent, Settings };
+enum class NavigationSymbol { Home, Create, Recover, Recent, Settings, Folder };
 [[nodiscard]] QIcon navigationIcon(NavigationSymbol symbol, const QPalette &palette);
+// Same line icon with an explicit stroke, e.g. onAccent inside primary buttons.
+[[nodiscard]] QIcon navigationIcon(NavigationSymbol symbol, const QColor &stroke);
+// Success-tinted circular check used where Reliquary confirms exact output.
+[[nodiscard]] QPixmap verifiedBadge(const QPalette &palette, int logicalSize,
+                                    qreal devicePixelRatio);
 [[nodiscard]] QString applicationStyleSheet(const QPalette &palette);
 void applyTheme(QWidget *root);
 

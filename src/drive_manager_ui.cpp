@@ -233,6 +233,12 @@ constexpr int kRecentPage = 10;
     QT_TRANSLATE_NOOP("DriveManagerUI",
         "Recovery is marked successful only after the reconstructed file is verified.")};
 
+// Show paths the way Explorer does (C:\...). QDir, QFileInfo and
+// std::filesystem accept either separator, so reading the text back is safe.
+void setPathText(QLineEdit *edit, const QString &path) {
+    if (edit) edit->setText(QDir::toNativeSeparators(path));
+}
+
 void rememberUiText(QWidget *widget) {
     if (!widget->property("i18nSource").isValid()) {
         QString text;
@@ -1134,6 +1140,8 @@ void DriveManagerUI::setupUI() {
     videoSetProgress->setRange(0, 100);
     videoSetProgress->setValue(0);
     videoSetProgress->setFormat("Video Set idle");
+    // Retranslated only while the idle text is shown; see retranslateUserInterface.
+    videoSetProgress->setProperty("idleFormat", true);
     videoSetLayout->addWidget(videoSetProgress);
 
     auto *videoSetRecoveryGroup = new QGroupBox(QT_TR_NOOP("Inspect / Recover returned videos"));
@@ -1207,6 +1215,7 @@ void DriveManagerUI::setupUI() {
                 videoSetRecoverResumeButton->setEnabled(true);
                 videoSetProgress->setRange(0, 100);
                 videoSetProgress->setValue(code == 0 ? 100 : 0);
+                videoSetProgress->setProperty("idleFormat", false);
                 videoSetProgress->setFormat(
                     code == 0 ? tr("Video Set operation complete") :
                                 tr("Video Set operation stopped"));
@@ -1251,6 +1260,7 @@ void DriveManagerUI::setupUI() {
         videoSetLog->clear();
         videoSetPlanTable->setRowCount(0);
         videoSetProgress->setRange(0, 0);
+        videoSetProgress->setProperty("idleFormat", false);
         videoSetProgress->setFormat(tr("Planning / hashing / encode-decode verification..."));
         videoSetCancelButton->setEnabled(true);
         videoSetPlanButton->setEnabled(false);
@@ -2202,8 +2212,8 @@ void DriveManagerUI::setupSettingsPage() {
     settingsOutputBrowseButton = new QPushButton();
     settingsOutputBrowseButton->setObjectName(
         "defaultVideoSetOutputBrowse");
-    settingsOutputBrowseButton->setIcon(
-        style()->standardIcon(QStyle::SP_DirOpenIcon));
+    settingsOutputBrowseButton->setIcon(vidstorex_ui::navigationIcon(
+        vidstorex_ui::NavigationSymbol::Folder, palette()));
     rememberRecentCheckBox = new QCheckBox();
     rememberRecentCheckBox->setObjectName("rememberRecentVideoSets");
     showAdvancedToolsCheckBox = new QCheckBox();
@@ -2377,7 +2387,7 @@ void DriveManagerUI::setupSettingsPage() {
     youtubeLayout->addStretch();
 
     QSettings settings;
-    settingsOutputEdit->setText(settings.value(
+    setPathText(settingsOutputEdit, settings.value(
         "ui/defaultVideoSetOutputFolder",
         videoSetAssistantOutputEdit->text()).toString());
     rememberRecentCheckBox->setChecked(settings.value(
@@ -2503,7 +2513,7 @@ void DriveManagerUI::setupSettingsPage() {
         const QString folder = QFileDialog::getExistingDirectory(
             this, tr("Choose the default Video Set output folder"),
             settingsOutputEdit->text());
-        if (!folder.isEmpty()) settingsOutputEdit->setText(folder);
+        if (!folder.isEmpty()) setPathText(settingsOutputEdit, folder);
     });
     connect(settingsShowOnboardingButton, &QPushButton::clicked,
             this, &DriveManagerUI::showOnboarding);
@@ -3808,6 +3818,10 @@ void DriveManagerUI::retranslateUserInterface() {
     videoSetAssistantTargetSpin->setSuffix(tr(" seconds"));
     videoSetAssistantMaximumSizeSpin->setSuffix(
         tr(" MiB (0 disables cap)"));
+    if (videoSetMaximumSizeSpin)
+        videoSetMaximumSizeSpin->setSuffix(tr(" MiB (0 disables)"));
+    if (videoSetProgress && videoSetProgress->property("idleFormat").toBool())
+        videoSetProgress->setFormat(tr("Video Set idle"));
     videoSetAssistantTargetSpin->setToolTip(tr(
         "Preferred duration for each planned video; actual duration follows packet and frame boundaries."));
     videoSetAssistantMaximumSizeSpin->setToolTip(tr(
@@ -3890,10 +3904,10 @@ void DriveManagerUI::updateProfileCardVisuals() {
     const bool resilient = videoSetResilientRadio->isChecked();
     videoSetResilientCard->setProperty("selected", resilient);
     videoSetHighCapacityCard->setProperty("selected", !resilient);
-    videoSetResilientRadio->setText(resilient
-        ? tr("✓ Selected — Resilient") : tr("Resilient"));
-    videoSetHighCapacityRadio->setText(!resilient
-        ? tr("✓ Selected — High Capacity") : tr("High Capacity (default)"));
+    // The card border and radio indicator already mark the selection; the
+    // "default" hint lives in the High Capacity card's badge.
+    videoSetResilientRadio->setText(tr("Resilient"));
+    videoSetHighCapacityRadio->setText(tr("High Capacity"));
     videoSetAdvancedProfileLabel->setText(resilient
         ? tr("Resilient: 8x8, 1-bit, signal 1.0, repair 5%, 1920x1080 at 30 FPS")
         : tr("High Capacity: 4x4, 1-bit, signal 1.0, repair 5%, 1920x1080 at 30 FPS; "
@@ -4596,8 +4610,10 @@ void DriveManagerUI::setupVideoSetAssistant(
     videoSetProgressOpenFolderButton = new QPushButton("Open Videos Folder");
     videoSetProgressOpenFolderButton->setObjectName(
         "videoSetAssistantProgressOpenFolder");
-    videoSetProgressOpenFolderButton->setIcon(
-        style()->standardIcon(QStyle::SP_DirOpenIcon));
+    // Primary button: draw the folder in the on-accent ink, not muted text.
+    videoSetProgressOpenFolderButton->setIcon(vidstorex_ui::navigationIcon(
+        vidstorex_ui::NavigationSymbol::Folder,
+        vidstorex_ui::themeTokens(palette()).onAccent));
     videoSetCreateResultCardButton = new QPushButton("Save Result Card");
     videoSetCreateResultCardButton->setObjectName(
         "videoSetCreateResultCardButton");
@@ -4885,8 +4901,8 @@ void DriveManagerUI::setupVideoSetAssistant(
     auto *doneLayout = pageLayout(done);
     videoSetSuccessIcon = new QLabel();
     videoSetSuccessIcon->setObjectName("videoSetSuccessIcon");
-    videoSetSuccessIcon->setPixmap(style()->standardIcon(
-        QStyle::SP_DialogApplyButton).pixmap(40, 40));
+    videoSetSuccessIcon->setPixmap(vidstorex_ui::verifiedBadge(
+        palette(), 36, qMax<qreal>(2.0, devicePixelRatioF())));
     auto *successHeader = new QHBoxLayout();
     successHeader->addWidget(videoSetSuccessIcon);
     videoSetSuccessLabel = new QLabel("Your file was recovered exactly.");
@@ -5069,14 +5085,14 @@ void DriveManagerUI::setupVideoSetAssistant(
     videoSetPlanTable->setVisible(true);
     videoSetProgress->setVisible(true);
     classicRecoveryGroup->setVisible(true);
-    videoSetAssistantOutputEdit->setText(settings.value(
+    setPathText(videoSetAssistantOutputEdit, settings.value(
         "ui/defaultVideoSetOutputFolder",
         settings.value("videoSet/lastOutputRoot",
             QStandardPaths::writableLocation(
                 QStandardPaths::DocumentsLocation))).toString());
     videoSetPlaylistUrlEdit->setText(settings.value(
         "videoSet/lastPlaylistUrl").toString());
-    videoSetAssistantRecoveryOutputEdit->setText(settings.value(
+    setPathText(videoSetAssistantRecoveryOutputEdit, settings.value(
         "videoSet/lastRecoveryOutput",
         QStandardPaths::writableLocation(
             QStandardPaths::DocumentsLocation)).toString());
@@ -5120,8 +5136,9 @@ void DriveManagerUI::setupVideoSetAssistant(
                          file.suffix().isEmpty()
                             ? tr("File")
                             : file.suffix().toUpper(),
-                         file.absoluteFilePath()));
-            videoSetSourceInfoLabel->setToolTip(file.absoluteFilePath());
+                         QDir::toNativeSeparators(file.absoluteFilePath())));
+            videoSetSourceInfoLabel->setToolTip(
+                QDir::toNativeSeparators(file.absoluteFilePath()));
             videoSetAssistantInputBrowseButton->setText(tr("Change"));
             const auto &view = videoSetWorkflow.view();
             if (view.source_filename != file.fileName().toStdString() ||
@@ -5153,14 +5170,14 @@ void DriveManagerUI::setupVideoSetAssistant(
         const auto file = QFileDialog::getOpenFileName(
             this, tr("Choose the file to turn into videos"),
             QFileInfo(videoSetAssistantInputEdit->text()).absolutePath());
-        if (!file.isEmpty()) videoSetAssistantInputEdit->setText(file);
+        if (!file.isEmpty()) setPathText(videoSetAssistantInputEdit, file);
     });
     connect(videoSetAssistantOutputBrowseButton, &QPushButton::clicked,
             this, [this]() {
         const auto folder = QFileDialog::getExistingDirectory(
             this, tr("Choose Video Set output folder"),
             videoSetAssistantOutputEdit->text());
-        if (!folder.isEmpty()) videoSetAssistantOutputEdit->setText(folder);
+        if (!folder.isEmpty()) setPathText(videoSetAssistantOutputEdit, folder);
     });
     connect(videoSetSourceContinueButton, &QPushButton::clicked,
             this, [this]() {
@@ -5379,7 +5396,7 @@ void DriveManagerUI::setupVideoSetAssistant(
             this, tr("Choose returned videos folder"),
             videoSetAssistantRecoveryInputEdit->text());
         if (!folder.isEmpty()) {
-            videoSetAssistantRecoveryInputEdit->setText(folder);
+            setPathText(videoSetAssistantRecoveryInputEdit, folder);
             videoSetAssistantStack->setCurrentIndex(7);
             videoSetScanSummaryLabel->setText(tr(
                 "Returned videos selected. Choose Check Videos when you are ready."));
@@ -5390,20 +5407,20 @@ void DriveManagerUI::setupVideoSetAssistant(
         const auto folder = QFileDialog::getExistingDirectory(
             this, tr("Choose Video Set or returned videos folder"),
             videoSetAssistantRecoveryInputEdit->text());
-        if (!folder.isEmpty()) videoSetAssistantRecoveryInputEdit->setText(folder);
+        if (!folder.isEmpty()) setPathText(videoSetAssistantRecoveryInputEdit, folder);
     });
     connect(scanFileBrowse, &QPushButton::clicked, this, [this]() {
         const auto file = QFileDialog::getOpenFileName(
             this, tr("Choose set_manifest.json or a Video Set video"),
             QFileInfo(videoSetAssistantRecoveryInputEdit->text()).absolutePath(),
             tr("Video Set inputs (set_manifest.json *.mkv *.mp4 *.webm *.avi *.mov);;All files (*)"));
-        if (!file.isEmpty()) videoSetAssistantRecoveryInputEdit->setText(file);
+        if (!file.isEmpty()) setPathText(videoSetAssistantRecoveryInputEdit, file);
     });
     connect(scanOutputBrowse, &QPushButton::clicked, this, [this]() {
         const auto folder = QFileDialog::getExistingDirectory(
             this, tr("Choose recovered output folder"),
             videoSetAssistantRecoveryOutputEdit->text());
-        if (!folder.isEmpty()) videoSetAssistantRecoveryOutputEdit->setText(folder);
+        if (!folder.isEmpty()) setPathText(videoSetAssistantRecoveryOutputEdit, folder);
     });
     connect(videoSetAssistantScanButton, &QPushButton::clicked,
             this, &DriveManagerUI::startVideoSetScan);
@@ -5699,7 +5716,7 @@ void DriveManagerUI::setupVideoSetAssistant(
                 tr("Download complete. Choose Check Videos to inspect the returned copies."));
             const auto returned = QDir(videoSetCurrentSetRoot).filePath(
                 "returned");
-            videoSetAssistantRecoveryInputEdit->setText(returned);
+            setPathText(videoSetAssistantRecoveryInputEdit, returned);
             videoSetAssistantStack->setCurrentIndex(7);
             videoSetWorkflow.cancel_download();
             updateVideoSetAssistant();
@@ -7717,10 +7734,17 @@ void DriveManagerUI::refreshRecentVideoSets() {
                 titleText = QString::fromStdString(plan.original_filename);
                 metadataText = tr("%1 parts").arg(plan.parts.size());
                 partCount = static_cast<int>(plan.parts.size());
+                const QString profileId =
+                    QString::fromStdString(plan.profile_name);
+                const QString profileLabel =
+                    profileId == QStringLiteral("high-capacity")
+                        ? tr("High Capacity")
+                        : profileId == QStringLiteral("resilient")
+                        ? tr("Resilient") : profileId;
                 archiveMetadata = QLocale().formattedDataSize(
                     static_cast<qint64>(plan.original_file_size)) +
                     QStringLiteral("  ·  ") + metadataText +
-                    QStringLiteral("  ·  ") + QString::fromStdString(plan.profile_name);
+                    QStringLiteral("  ·  ") + profileLabel;
                 statusState = plan.aggregate_state == "Recovered exact"
                     ? "success" : plan.aggregate_state == "Incomplete"
                     ? "warning" : "info";
@@ -7892,7 +7916,7 @@ void DriveManagerUI::openRecentVideoSet(const QString &manifestPath) {
             videoSetAssistantInputEdit->setText(
                 QString::fromStdString(plan.original_filename));
         }
-        videoSetAssistantRecoveryInputEdit->setText(manifestPath);
+        setPathText(videoSetAssistantRecoveryInputEdit, manifestPath);
         if (videoSetWorkflow.view().state ==
                 video_set_workflow::State::AwaitingUpload)
             videoSetAssistantStack->setCurrentIndex(5);
@@ -7933,7 +7957,7 @@ bool DriveManagerUI::eventFilter(QObject *object, QEvent *event) {
             auto *drop = static_cast<QDropEvent *>(event);
             const auto urls = drop->mimeData()->urls();
             if (urls.size() == 1) {
-                videoSetAssistantInputEdit->setText(
+                setPathText(videoSetAssistantInputEdit,
                     urls.front().toLocalFile());
                 drop->acceptProposedAction();
                 return true;
@@ -8158,6 +8182,16 @@ void DriveManagerUI::changeEvent(QEvent *event) {
             {videoSetWelcomeRecoverButton, vidstorex_ui::NavigationSymbol::Recover}};
         for (const auto &[button, symbol] : icons)
             if (button) button->setIcon(vidstorex_ui::navigationIcon(symbol, palette()));
+        if (settingsOutputBrowseButton)
+            settingsOutputBrowseButton->setIcon(vidstorex_ui::navigationIcon(
+                vidstorex_ui::NavigationSymbol::Folder, palette()));
+        if (videoSetProgressOpenFolderButton)
+            videoSetProgressOpenFolderButton->setIcon(vidstorex_ui::navigationIcon(
+                vidstorex_ui::NavigationSymbol::Folder,
+                vidstorex_ui::themeTokens(palette()).onAccent));
+        if (videoSetSuccessIcon)
+            videoSetSuccessIcon->setPixmap(vidstorex_ui::verifiedBadge(
+                palette(), 36, qMax<qreal>(2.0, devicePixelRatioF())));
     }
 }
 
