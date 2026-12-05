@@ -24,7 +24,7 @@
 
 static std::once_flag sodium_init_flag;
 
-static void ensure_sodium_init() {
+void ensure_sodium_init() {
     std::call_once(sodium_init_flag, [] {
         if (sodium_init() < 0) {
             throw std::runtime_error("sodium_init failed");

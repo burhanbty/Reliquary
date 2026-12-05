@@ -72,6 +72,8 @@ build\Release\media_storage.exe decode output.mkv restored.rar
 
 Şifreleme istiyorsanız `--encrypt --password "parola"` (decode'da `--password`) eklenebilir.
 
+> **Güvenlik notu:** Rastgele dosya kimliği (`file_id`) düzeltmesinden önceki sürümler, Argon2id tuzu ve XChaCha20-Poly1305 nonce öneki olarak sabit bir 16 baytlık kimlik kullanıyordu. Bu düzeltmeden önce aynı parolayla şifrelenmiş arşivler (çok parçalı şifreli Video Set'ler dahil) eşleşen chunk indekslerinde anahtar akışını tekrar kullandığı için zayıflamış sayılmalıdır; hassas arşivler düzeltilmiş sürümle yeniden kodlanmalıdır. Eski sürümlerle şifrelenmiş mevcut arşivler çözülmeye devam eder.
+
 ## Sınırlamalar
 
 YouTube garanti verilmiş bir depolama servisi değil; videoları yeniden kodluyor ve davranışı zamanla değişebilir. Hiçbir profil gelecekteki platform değişikliklerine karşı kesin garanti vermiyor. Resilient videolar kaynak dosyadan epey büyük olabilir, Video Set v1'de parçalar arası ortak parity yok, ve proje şu an Windows odaklı. Kısacası: önemli dosyalar için Reliquary'nin yanında ayrı bir yedek bulundurun, kurtarma sonrası SHA-256'yı kontrol etmeyi atlamayın.

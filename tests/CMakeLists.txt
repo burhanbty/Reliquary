@@ -35,6 +35,8 @@ add_executable(media_storage_tests
         test_video_set_workflow.cpp
         test_instant_recovery.cpp
         test_youtube_sync.cpp
+        test_random_file_id.cpp
+        "${CMAKE_SOURCE_DIR}/src/video_set_cli.cpp"
 )
 reliquary_use_utf8_code_page(media_storage_tests)
 
