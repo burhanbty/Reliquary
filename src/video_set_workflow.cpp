@@ -791,6 +791,92 @@ bool should_present_operation(const PresentationPage page,
     }
 }
 
+EncodeProgressSummary summarize_encode_progress(
+    const OperationProgress &operation,
+    const ViewState &workflow) noexcept {
+    EncodeProgressSummary summary;
+    const auto markAll = [&summary](const StageStatus status) {
+        summary.prepare = summary.build = summary.finalize = status;
+    };
+    if (operation.operation_type != OperationType::Encode ||
+        operation.state == OperationState::Idle) {
+        summary.total_parts = workflow.part_count;
+        summary.verified_parts = (std::min)(
+            static_cast<uint64_t>(workflow.local_verified_count),
+            summary.total_parts);
+        if (workflow.state == State::Encoding) {
+            summary.prepare = StageStatus::Active;
+        } else if (workflow.state == State::EncodingPaused) {
+            summary.prepare = StageStatus::Done;
+            summary.build = StageStatus::Stopped;
+        } else if (summary.total_parts != 0 &&
+                   summary.verified_parts == summary.total_parts) {
+            markAll(StageStatus::Done);
+        }
+        return summary;
+    }
+
+    summary.total_parts = operation.total_items != 0
+        ? operation.total_items : workflow.part_count;
+    summary.verified_parts = summary.total_parts != 0
+        ? (std::min)(operation.completed_items, summary.total_parts)
+        : operation.completed_items;
+    summary.current_part = operation.current_index;
+    summary.running = operation.is_busy;
+    summary.elapsed_seconds = operation.elapsed_seconds;
+    switch (operation.phase) {
+        case OperationPhase::EncodingPart:
+        case OperationPhase::DecodingVideo:
+        case OperationPhase::VerifyingPart:
+        case OperationPhase::WritingChunk:
+            summary.prepare = StageStatus::Done;
+            summary.build = StageStatus::Active;
+            summary.verifying_current =
+                operation.phase != OperationPhase::EncodingPart;
+            break;
+        case OperationPhase::Finalizing:
+            summary.prepare = summary.build = StageStatus::Done;
+            summary.finalize = StageStatus::Active;
+            break;
+        case OperationPhase::Completed:
+            markAll(StageStatus::Done);
+            summary.verified_parts = summary.total_parts;
+            summary.current_part = 0;
+            break;
+        case OperationPhase::Cancelled:
+        case OperationPhase::Failed:
+            // The model forgets the running phase on cancel/failure, so the
+            // verified count tells which stage was interrupted.
+            if (summary.verified_parts == 0 && summary.current_part == 0) {
+                summary.prepare = StageStatus::Stopped;
+            } else if (summary.total_parts == 0 ||
+                       summary.verified_parts < summary.total_parts) {
+                summary.prepare = StageStatus::Done;
+                summary.build = StageStatus::Stopped;
+            } else {
+                summary.prepare = summary.build = StageStatus::Done;
+                summary.finalize = StageStatus::Stopped;
+            }
+            summary.current_part = 0;
+            break;
+        default:
+            summary.prepare = StageStatus::Active;
+            break;
+    }
+    if (summary.verified_parts != 0 && summary.elapsed_seconds > 0.0) {
+        const double verified = static_cast<double>(summary.verified_parts);
+        summary.seconds_per_part = summary.elapsed_seconds / verified;
+        if (workflow.source_size != 0 && summary.total_parts != 0)
+            summary.bytes_per_second =
+                static_cast<double>(workflow.source_size) * verified /
+                static_cast<double>(summary.total_parts) /
+                summary.elapsed_seconds;
+    }
+    if (operation.is_busy)
+        summary.remaining_seconds = operation.estimated_remaining_seconds;
+    return summary;
+}
+
 OperationType parse_operation_type(const std::string_view value) noexcept {
     if (value == "plan") return OperationType::Plan;
     if (value == "encode") return OperationType::Encode;

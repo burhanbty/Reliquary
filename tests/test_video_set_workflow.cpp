@@ -466,6 +466,131 @@ TEST(VideoSetWorkflow, RecentSetsDeduplicateAndRemainBounded) {
     EXPECT_EQ(recent.front().display_name, "updated");
 }
 
+TEST(VideoSetWorkflow, EncodeSummaryFollowsLiveStagesAndDerivesHonestRates) {
+    using namespace video_set_workflow;
+    ViewState workflow;
+    workflow.source_size = 4u * 1024u * 1024u;
+    workflow.part_count = 4;
+    OperationProgressModel model;
+    const auto id = model.begin(OperationType::Encode,
+                                OperationPhase::Preparing, 1000,
+                                "Creating and verifying videos");
+    auto summary = summarize_encode_progress(model.view(), workflow);
+    EXPECT_EQ(summary.prepare, StageStatus::Active);
+    EXPECT_EQ(summary.build, StageStatus::Pending);
+    EXPECT_EQ(summary.finalize, StageStatus::Pending);
+    EXPECT_EQ(summary.total_parts, 4u);
+    EXPECT_TRUE(summary.running);
+    EXPECT_FALSE(summary.bytes_per_second.has_value());
+
+    const auto part = [id](const OperationPhase phase, const uint64_t current,
+                           const uint64_t completed) {
+        OperationEvent event;
+        event.operation_id = id;
+        event.operation_type = OperationType::Encode;
+        event.phase = phase;
+        event.current_index = current;
+        event.total_items = 4;
+        event.completed_items = completed;
+        event.progress_current = completed;
+        event.progress_total = 4;
+        event.progress_is_determinate = true;
+        return event;
+    };
+    ASSERT_TRUE(model.apply(part(OperationPhase::EncodingPart, 1, 0), 2000));
+    summary = summarize_encode_progress(model.view(), workflow);
+    EXPECT_EQ(summary.prepare, StageStatus::Done);
+    EXPECT_EQ(summary.build, StageStatus::Active);
+    EXPECT_EQ(summary.current_part, 1u);
+    EXPECT_FALSE(summary.verifying_current);
+    // No verified part yet: no speed or per-video figure is invented.
+    EXPECT_FALSE(summary.bytes_per_second.has_value());
+    EXPECT_FALSE(summary.seconds_per_part.has_value());
+
+    ASSERT_TRUE(model.apply(part(OperationPhase::VerifyingPart, 2, 1), 41000));
+    summary = summarize_encode_progress(model.view(), workflow);
+    EXPECT_TRUE(summary.verifying_current);
+    EXPECT_EQ(summary.verified_parts, 1u);
+    ASSERT_TRUE(summary.seconds_per_part.has_value());
+    EXPECT_DOUBLE_EQ(*summary.seconds_per_part, 40.0);
+    ASSERT_TRUE(summary.bytes_per_second.has_value());
+    // One of four parts of 4 MiB in 40 s.
+    EXPECT_DOUBLE_EQ(*summary.bytes_per_second, 1024.0 * 1024.0 / 40.0);
+    ASSERT_TRUE(summary.remaining_seconds.has_value());
+    EXPECT_DOUBLE_EQ(*summary.remaining_seconds, 120.0);
+
+    OperationEvent finalizing;
+    finalizing.operation_id = id;
+    finalizing.operation_type = OperationType::Encode;
+    finalizing.phase = OperationPhase::Finalizing;
+    finalizing.completed_items = 4;
+    ASSERT_TRUE(model.apply(finalizing, 161000));
+    summary = summarize_encode_progress(model.view(), workflow);
+    EXPECT_EQ(summary.build, StageStatus::Done);
+    EXPECT_EQ(summary.finalize, StageStatus::Active);
+
+    ASSERT_TRUE(model.complete(id, 162000));
+    summary = summarize_encode_progress(model.view(), workflow);
+    EXPECT_EQ(summary.prepare, StageStatus::Done);
+    EXPECT_EQ(summary.build, StageStatus::Done);
+    EXPECT_EQ(summary.finalize, StageStatus::Done);
+    EXPECT_EQ(summary.verified_parts, 4u);
+    EXPECT_FALSE(summary.running);
+    EXPECT_FALSE(summary.remaining_seconds.has_value());
+    EXPECT_DOUBLE_EQ(summary.elapsed_seconds, 161.0);
+}
+
+TEST(VideoSetWorkflow, EncodeSummaryMarksTheInterruptedStage) {
+    using namespace video_set_workflow;
+    ViewState workflow;
+    workflow.part_count = 3;
+    {
+        OperationProgressModel model;
+        const auto id = model.begin(OperationType::Encode,
+                                    OperationPhase::Preparing, 0, "Encode");
+        ASSERT_TRUE(model.cancel(id, 500));
+        const auto summary = summarize_encode_progress(model.view(), workflow);
+        EXPECT_EQ(summary.prepare, StageStatus::Stopped);
+        EXPECT_EQ(summary.build, StageStatus::Pending);
+    }
+    {
+        OperationProgressModel model;
+        const auto id = model.begin(OperationType::Encode,
+                                    OperationPhase::Preparing, 0, "Encode");
+        OperationEvent event;
+        event.operation_id = id;
+        event.operation_type = OperationType::Encode;
+        event.phase = OperationPhase::EncodingPart;
+        event.current_index = 2;
+        event.total_items = 3;
+        event.completed_items = 1;
+        ASSERT_TRUE(model.apply(event, 1000));
+        ASSERT_TRUE(model.fail(id, 2000, 1, "failed"));
+        const auto summary = summarize_encode_progress(model.view(), workflow);
+        EXPECT_EQ(summary.prepare, StageStatus::Done);
+        EXPECT_EQ(summary.build, StageStatus::Stopped);
+        EXPECT_EQ(summary.finalize, StageStatus::Pending);
+        EXPECT_EQ(summary.verified_parts, 1u);
+        EXPECT_EQ(summary.current_part, 0u);
+    }
+
+    // Without a live encode, the persisted workflow state decides.
+    const OperationProgress idle;
+    workflow.state = State::EncodingPaused;
+    workflow.local_verified_count = 2;
+    auto summary = summarize_encode_progress(idle, workflow);
+    EXPECT_EQ(summary.build, StageStatus::Stopped);
+    EXPECT_EQ(summary.verified_parts, 2u);
+    workflow.state = State::LocallyVerified;
+    workflow.local_verified_count = 3;
+    summary = summarize_encode_progress(idle, workflow);
+    EXPECT_EQ(summary.finalize, StageStatus::Done);
+    workflow.state = State::Planned;
+    workflow.local_verified_count = 0;
+    summary = summarize_encode_progress(idle, workflow);
+    EXPECT_EQ(summary.prepare, StageStatus::Pending);
+}
+
 TEST(VideoSetWorkflow, HighCapacityMetadataRemainsOptInAndDistinct) {
     video_set_workflow::Controller controller;
     controller.choose_create();

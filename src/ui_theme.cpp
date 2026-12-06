@@ -230,6 +230,49 @@ QPixmap verifiedBadge(const QPalette &palette, const int logicalSize,
     return image;
 }
 
+QPixmap stageMarker(const StageMarker marker, const QPalette &palette,
+                    const int logicalSize, const qreal devicePixelRatio) {
+    if (marker == StageMarker::Done)
+        return verifiedBadge(palette, logicalSize, devicePixelRatio);
+    const ThemeTokens t = themeTokens(palette);
+    const qreal ratio = qMax<qreal>(1.0, devicePixelRatio);
+    const int size = qMax(16, logicalSize);
+    QPixmap image(qCeil(size * ratio), qCeil(size * ratio));
+    image.setDevicePixelRatio(ratio);
+    image.fill(Qt::transparent);
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QRectF ring(1.5, 1.5, size - 3.0, size - 3.0);
+    if (marker == StageMarker::Pending) {
+        p.setPen(QPen(t.borderStrong, 1.5));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(ring);
+    } else if (marker == StageMarker::Active) {
+        QColor halo(t.accent);
+        halo.setAlpha(t.dark ? 46 : 34);
+        p.setPen(QPen(t.accent, 2.0));
+        p.setBrush(halo);
+        p.drawEllipse(ring);
+        p.setPen(Qt::NoPen);
+        p.setBrush(t.accent);
+        const qreal dot = size * 0.34;
+        p.drawEllipse(QRectF((size - dot) / 2.0, (size - dot) / 2.0, dot, dot));
+    } else {
+        QColor fill(t.warning);
+        fill.setAlpha(t.dark ? 40 : 30);
+        p.setPen(QPen(t.warning, 2.0));
+        p.setBrush(fill);
+        p.drawEllipse(ring);
+        const qreal stroke = qMax<qreal>(2.0, size / 13.0);
+        p.setPen(QPen(t.warning, stroke, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(size / 2.0, size * 0.28),
+                   QPointF(size / 2.0, size * 0.56));
+        p.drawPoint(QPointF(size / 2.0, size * 0.72));
+    }
+    p.end();
+    return image;
+}
+
 QString applicationStyleSheet(const QPalette &palette) {
     const ThemeTokens t = themeTokens(palette);
     return QString(R"CSS(
@@ -448,6 +491,17 @@ QString applicationStyleSheet(const QPalette &palette) {
         QFrame[metricCard="true"][vsxState="success"] { border-left: 3px solid %15; }
         QFrame[metricCard="true"][vsxState="warning"] { border-left: 3px solid %16; }
         QFrame[metricCard="true"][vsxState="error"] { border-left: 3px solid %17; }
+        QFrame#videoSetEncodeStages QLabel[vsxStage="active"] {
+            color: %5; font-weight: 700;
+        }
+        QFrame#videoSetEncodeStages QLabel[vsxStage="pending"] { color: %7; }
+        QLabel#videoSetAssistantPhase {
+            color: %16; background: %19; border-radius: 8px; padding: 8px 12px;
+        }
+        QLabel#videoSetAssistantCurrentPart {
+            color: %15; background: %18; border-radius: 8px; padding: 8px 12px;
+            font-weight: 600;
+        }
         QListWidget, QTableWidget, QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox,
         QTextEdit {
             background: %1; border: 1px solid %13; border-radius: 6px;

@@ -2413,12 +2413,36 @@ int main(int argc, char *argv[]) {
                     fail(34, "Assistant did not show local exact completion");
                     return;
                 }
+                for (int stage = 0; stage < 3; ++stage) {
+                    auto *stageTitle = window.findChild<QLabel *>(
+                        QString("videoSetEncodeStageTitle%1").arg(stage));
+                    if (!stageTitle || !progressPart->isVisible() ||
+                        stageTitle->property("vsxStage").toString() != "done") {
+                        fail(149, QString(
+                            "Completed Create stage %1 is not done").arg(stage));
+                        return;
+                    }
+                }
                 window.resize(1600, 900);
                 QApplication::processEvents();
                 if (!processingVisualsAbsent() ||
                     !window.grab().save(QDir(root).filePath(
                         "e2e-no-processing-create-encode-completed-1600x900.png"))) {
                     fail(138, "Completed Create still exposes Processing Flow");
+                    return;
+                }
+                language->setCurrentIndex(language->findData("tr"));
+                QApplication::processEvents();
+                const bool completionTranslated =
+                    progressPart->text().contains(
+                        QString::fromUtf8("yerel olarak doğrulandı"));
+                window.grab().save(QDir(root).filePath(
+                    "e2e-create-processing-complete-tr-1600x900.png"));
+                language->setCurrentIndex(language->findData("en"));
+                QApplication::processEvents();
+                if (!completionTranslated ||
+                    !progressPart->text().contains("verified locally")) {
+                    fail(150, "Create completion notice did not follow the language");
                     return;
                 }
                 if (!state->createCardDone) {
@@ -2665,6 +2689,27 @@ int main(int argc, char *argv[]) {
                         return;
                     }
                     state->activeEncodeNavigationChecked = true;
+                }
+                auto *encodeStages = window.findChild<QFrame *>(
+                    "videoSetEncodeStages");
+                auto *verifiedFigure = window.findChild<QLabel *>(
+                    "videoSetEncodeMetricValue0");
+                auto *buildStage = window.findChild<QLabel *>(
+                    "videoSetEncodeStageTitle1");
+                if (!encodeStages || !encodeStages->isVisible() ||
+                    !verifiedFigure || !buildStage ||
+                    !verifiedFigure->text().contains(" / ") ||
+                    buildStage->property("vsxStage").toString() == "done" ||
+                    !processingVisualsAbsent()) {
+                    fail(148, QString(
+                        "Create progress figures are invalid "
+                        "(stages=%1 figure=%2 build=%3)")
+                        .arg(encodeStages && encodeStages->isVisible())
+                        .arg(verifiedFigure ? verifiedFigure->text() : "-")
+                        .arg(buildStage
+                            ? buildStage->property("vsxStage").toString()
+                            : "-"));
+                    return;
                 }
                 window.grab().save(QDir(root).filePath(
                     "e2e-create-processing-en.png"));

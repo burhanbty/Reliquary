@@ -99,6 +99,10 @@ enum class NavigationSymbol { Home, Create, Recover, Recent, Settings, Folder };
 // Success-tinted circular check used where Reliquary confirms exact output.
 [[nodiscard]] QPixmap verifiedBadge(const QPalette &palette, int logicalSize,
                                     qreal devicePixelRatio);
+enum class StageMarker { Pending, Active, Done, Stopped };
+// Row marker for staged progress lists; Done reuses verifiedBadge.
+[[nodiscard]] QPixmap stageMarker(StageMarker marker, const QPalette &palette,
+                                  int logicalSize, qreal devicePixelRatio);
 [[nodiscard]] QString applicationStyleSheet(const QPalette &palette);
 void applyTheme(QWidget *root);
 

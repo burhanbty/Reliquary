@@ -350,6 +350,7 @@ private:
     void handleVideoSetProgressOutput(const QByteArray &bytes);
 
     void renderVideoSetActivity();
+    void renderVideoSetEncodeProgress();
 
     [[nodiscard]] video_set_workflow::PresentationPage
     currentOperationPresentationPage() const noexcept;
@@ -686,6 +687,13 @@ private:
     QProgressBar *videoSetAssistantProgress = nullptr;
     QLabel *videoSetProgressPhaseLabel = nullptr;
     QLabel *videoSetProgressPartLabel = nullptr;
+    QWidget *videoSetEncodeMetrics = nullptr;
+    QVector<QLabel *> videoSetEncodeMetricValues;
+    QVector<QLabel *> videoSetEncodeMetricTitles;
+    QFrame *videoSetEncodeStages = nullptr;
+    QVector<QLabel *> videoSetEncodeStageMarkers;
+    QVector<QLabel *> videoSetEncodeStageTitles;
+    QVector<QLabel *> videoSetEncodeStageDetails;
     QPushButton *videoSetProgressContinueButton = nullptr;
     QPushButton *videoSetProgressOpenFolderButton = nullptr;
     QPushButton *videoSetCreateResultCardButton = nullptr;

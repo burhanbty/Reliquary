@@ -3391,6 +3391,70 @@ Tüm parçaları tek bir oynatma listesine ekleyin</translation>
         <source>yt-dlp was not found. Select the executable or download videos manually. Reliquary does not install it automatically.</source>
         <translation>yt-dlp bulunamadı. Çalıştırılabilir dosyayı seçin veya videoları elle indirin.</translation>
     </message>
+    <message>
+        <source>%1 / %2 verified</source>
+        <translation>%1 / %2 doğrulandı</translation>
+    </message>
+    <message>
+        <source>Verified videos</source>
+        <translation>Doğrulanan videolar</translation>
+    </message>
+    <message>
+        <source>Average speed</source>
+        <translation>Ortalama hız</translation>
+    </message>
+    <message>
+        <source>%1/s</source>
+        <translation>%1/sn</translation>
+    </message>
+    <message>
+        <source>Per video</source>
+        <translation>Video başına</translation>
+    </message>
+    <message>
+        <source>Time remaining</source>
+        <translation>Kalan süre</translation>
+    </message>
+    <message>
+        <source>Total time</source>
+        <translation>Toplam süre</translation>
+    </message>
+    <message>
+        <source>Prepare the source</source>
+        <translation>Kaynağı hazırla</translation>
+    </message>
+    <message>
+        <source>Create and verify each video</source>
+        <translation>Her videoyu oluştur ve doğrula</translation>
+    </message>
+    <message>
+        <source>Finalize the Video Set</source>
+        <translation>Video Set&apos;i tamamla</translation>
+    </message>
+    <message>
+        <source>Stopped here</source>
+        <translation>Burada durdu</translation>
+    </message>
+    <message>
+        <source>Reading the source file</source>
+        <translation>Kaynak dosya okunuyor</translation>
+    </message>
+    <message>
+        <source>Video %1 / %2 · verifying locally</source>
+        <translation>Video %1 / %2 · yerelde doğrulanıyor</translation>
+    </message>
+    <message>
+        <source>Video %1 / %2 · creating</source>
+        <translation>Video %1 / %2 · oluşturuluyor</translation>
+    </message>
+    <message>
+        <source>Saving the verified Video Set</source>
+        <translation>Doğrulanan Video Set kaydediliyor</translation>
+    </message>
+    <message>
+        <source>Ready for upload</source>
+        <translation>Yüklemeye hazır</translation>
+    </message>
 </context>
 <context>
     <name>VidStoreXResultCard</name>

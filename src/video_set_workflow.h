@@ -312,6 +312,32 @@ private:
     PresentationPage page,
     const OperationProgress &operation,
     bool current_plan_matches) noexcept;
+
+enum class StageStatus { Pending, Active, Done, Stopped };
+
+// What the Create progress page shows: three honest stages and the figures
+// that can be derived from the backend's per-part events.  Rates exist only
+// once a part has been verified; nothing is extrapolated from a guess.
+struct EncodeProgressSummary {
+    StageStatus prepare = StageStatus::Pending;
+    StageStatus build = StageStatus::Pending;
+    StageStatus finalize = StageStatus::Pending;
+    uint64_t total_parts = 0;
+    uint64_t verified_parts = 0;
+    uint64_t current_part = 0;
+    bool verifying_current = false;
+    bool running = false;
+    double elapsed_seconds = 0.0;
+    std::optional<double> bytes_per_second;
+    std::optional<double> seconds_per_part;
+    std::optional<double> remaining_seconds;
+};
+
+// Uses the live encode operation when there is one, otherwise the workflow's
+// persisted state (for example a paused or already verified Video Set).
+[[nodiscard]] EncodeProgressSummary summarize_encode_progress(
+    const OperationProgress &operation,
+    const ViewState &workflow) noexcept;
 [[nodiscard]] std::optional<OperationEvent> parse_progress_jsonl(
     std::string_view line) noexcept;
 [[nodiscard]] PlanSummary summarize_plan(const video_set::SetPlan &plan);

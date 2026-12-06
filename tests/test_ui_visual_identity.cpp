@@ -440,6 +440,36 @@ TEST(UiVisualIdentity, VerifiedBadgeAndFolderIconUseThemeArtwork) {
         vidstorex_ui::NavigationSymbol::Folder, palette).isNull());
 }
 
+TEST(UiVisualIdentity, StageMarkersCarryTheirStateInk) {
+    const QPalette palette = vidstorex_ui::obsidianPalette(QPalette());
+    const auto tokens = vidstorex_ui::themeTokens(palette);
+    const auto hasInk = [](const QPixmap &pixmap, const QColor &ink) {
+        const QImage pixels = pixmap.toImage();
+        for (int y = 0; y < pixels.height(); ++y)
+            for (int x = 0; x < pixels.width(); ++x) {
+                const QColor c = pixels.pixelColor(x, y);
+                if (c.alpha() == 255 && c.rgb() == ink.rgb()) return true;
+            }
+        return false;
+    };
+    using vidstorex_ui::StageMarker;
+    const QPixmap pending = vidstorex_ui::stageMarker(
+        StageMarker::Pending, palette, 20, 2.0);
+    const QPixmap active = vidstorex_ui::stageMarker(
+        StageMarker::Active, palette, 20, 2.0);
+    const QPixmap done = vidstorex_ui::stageMarker(
+        StageMarker::Done, palette, 20, 2.0);
+    const QPixmap stopped = vidstorex_ui::stageMarker(
+        StageMarker::Stopped, palette, 20, 2.0);
+    for (const QPixmap *marker : {&pending, &active, &done, &stopped})
+        EXPECT_EQ(marker->deviceIndependentSize().toSize(), QSize(20, 20));
+    EXPECT_TRUE(hasInk(active, tokens.accent));
+    EXPECT_TRUE(hasInk(done, tokens.success));
+    EXPECT_TRUE(hasInk(stopped, tokens.warning));
+    EXPECT_FALSE(hasInk(pending, tokens.accent));
+    EXPECT_NE(pending.toImage(), active.toImage());
+}
+
 TEST(UiVisualIdentity, SurfaceHierarchyHasDistinctSemanticLevels) {
     QPalette palette;
     palette.setColor(QPalette::Window, QColor("#20201E"));

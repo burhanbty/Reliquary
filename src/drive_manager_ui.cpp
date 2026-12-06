@@ -73,6 +73,7 @@
 #include <QMenu>
 #include <QKeyEvent>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <numeric>
@@ -237,6 +238,12 @@ constexpr int kRecentPage = 10;
 // std::filesystem accept either separator, so reading the text back is safe.
 void setPathText(QLineEdit *edit, const QString &path) {
     if (edit) edit->setText(QDir::toNativeSeparators(path));
+}
+
+QString formatClockDuration(const double seconds) {
+    const auto rounded = static_cast<qint64>((std::max)(0.0, seconds));
+    return QString("%1:%2").arg(rounded / 60)
+        .arg(rounded % 60, 2, 10, QLatin1Char('0'));
 }
 
 void rememberUiText(QWidget *widget) {
@@ -3844,6 +3851,7 @@ void DriveManagerUI::retranslateUserInterface() {
     updateVideoSetPlanSummaryText();
     updateProfileCardVisuals();
     updateRecoverySummary();
+    renderVideoSetEncodeProgress();
 }
 
 void DriveManagerUI::updateVideoSetPlanSummaryText() {
@@ -4598,10 +4606,77 @@ void DriveManagerUI::setupVideoSetAssistant(
     videoSetAssistantProgress->setRange(0, 100);
     progressLayout->addWidget(videoSetAssistantProgress);
     videoSetAssistantProgress->setVisible(false);
-    videoSetProgressPhaseLabel = new QLabel("Reading source file");
+    // Figures first, then the three stages the backend really goes through.
+    // Text-only by design: the part grid / Data Path visuals stay removed.
+    videoSetEncodeMetrics = new QWidget();
+    videoSetEncodeMetrics->setObjectName("videoSetEncodeMetrics");
+    auto *encodeMetrics = new QHBoxLayout(videoSetEncodeMetrics);
+    encodeMetrics->setContentsMargins(0, 0, 0, 0);
+    encodeMetrics->setSpacing(vidstorex_ui::Spacing::Sm);
+    for (int index = 0; index < 4; ++index) {
+        auto *metric = new QFrame();
+        metric->setObjectName(QString("videoSetEncodeMetric%1").arg(index));
+        metric->setProperty("metricCard", true);
+        auto *metricLayout = new QVBoxLayout(metric);
+        metricLayout->setContentsMargins(12, 10, 12, 10);
+        metricLayout->setSpacing(2);
+        auto *value = new QLabel(QString::fromUtf8("—"));
+        value->setObjectName(
+            QString("videoSetEncodeMetricValue%1").arg(index));
+        value->setAlignment(Qt::AlignCenter);
+        value->setProperty("metricValue", true);
+        auto *title = new QLabel();
+        title->setObjectName(
+            QString("videoSetEncodeMetricTitle%1").arg(index));
+        title->setAlignment(Qt::AlignCenter);
+        title->setProperty("muted", true);
+        metricLayout->addWidget(value);
+        metricLayout->addWidget(title);
+        videoSetEncodeMetricValues.push_back(value);
+        videoSetEncodeMetricTitles.push_back(title);
+        encodeMetrics->addWidget(metric, 1);
+    }
+    progressLayout->addWidget(videoSetEncodeMetrics);
+    auto *encodeStages = new VidStoreXGlassFrame();
+    videoSetEncodeStages = encodeStages;
+    encodeStages->setObjectName("videoSetEncodeStages");
+    encodeStages->setProperty("vsxSurface", "raised");
+    auto *stageGrid = new QGridLayout(encodeStages);
+    stageGrid->setContentsMargins(16, 12, 16, 12);
+    stageGrid->setHorizontalSpacing(vidstorex_ui::Spacing::Md);
+    stageGrid->setVerticalSpacing(vidstorex_ui::Spacing::Md);
+    stageGrid->setColumnStretch(1, 1);
+    for (int index = 0; index < 3; ++index) {
+        auto *marker = new QLabel();
+        marker->setObjectName(
+            QString("videoSetEncodeStageMarker%1").arg(index));
+        marker->setFixedSize(20, 20);
+        marker->setProperty("stageMarker", -1);
+        auto *title = new QLabel();
+        title->setObjectName(
+            QString("videoSetEncodeStageTitle%1").arg(index));
+        auto *detail = new QLabel();
+        detail->setObjectName(
+            QString("videoSetEncodeStageDetail%1").arg(index));
+        detail->setProperty("muted", true);
+        detail->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        stageGrid->addWidget(marker, index, 0, Qt::AlignVCenter);
+        stageGrid->addWidget(title, index, 1);
+        stageGrid->addWidget(detail, index, 2);
+        videoSetEncodeStageMarkers.push_back(marker);
+        videoSetEncodeStageTitles.push_back(title);
+        videoSetEncodeStageDetails.push_back(detail);
+    }
+    progressLayout->addWidget(encodeStages);
+    // Outcome notices: a warning when stopped, a success line when done.
+    videoSetProgressPhaseLabel = new QLabel();
     videoSetProgressPhaseLabel->setObjectName("videoSetAssistantPhase");
-    videoSetProgressPartLabel = new QLabel("Waiting to start");
+    videoSetProgressPhaseLabel->setWordWrap(true);
+    videoSetProgressPhaseLabel->setVisible(false);
+    videoSetProgressPartLabel = new QLabel();
     videoSetProgressPartLabel->setObjectName("videoSetAssistantCurrentPart");
+    videoSetProgressPartLabel->setWordWrap(true);
+    videoSetProgressPartLabel->setVisible(false);
     progressLayout->addWidget(videoSetProgressPhaseLabel);
     progressLayout->addWidget(videoSetProgressPartLabel);
     progressLayout->addStretch();
@@ -5981,6 +6056,7 @@ void DriveManagerUI::renderVideoSetActivity() {
         currentOperationPresentationPage(), operation, planMatches);
     videoSetActivityPanel->setVisible(visible);
     updateWizardActionBarVisibility();
+    renderVideoSetEncodeProgress();
     if (!hasOperation) return;
     videoSetActivityPanel->setProperty("terminalOperation", terminal);
     videoSetActivityPanel->setMinimumHeight(0);
@@ -6212,19 +6288,17 @@ void DriveManagerUI::renderVideoSetActivity() {
     videoSetActivityCurrentItem->setToolTip(fullItem);
     videoSetActivityCurrentItem->setAccessibleName(itemBaseName);
     videoSetActivityCurrentItem->setVisible(false);
-    const auto formatDuration = [](const double seconds) {
-        const auto rounded = static_cast<qint64>((std::max)(0.0, seconds));
-        return QString("%1:%2").arg(rounded / 60)
-            .arg(rounded % 60, 2, 10, QLatin1Char('0'));
-    };
     videoSetActivityElapsed->setText(terminal
-        ? tr("Duration: %1").arg(formatDuration(operation.elapsed_seconds))
-        : tr("Elapsed: %1").arg(formatDuration(operation.elapsed_seconds)));
+        ? tr("Duration: %1").arg(formatClockDuration(operation.elapsed_seconds))
+        : tr("Elapsed: %1").arg(formatClockDuration(operation.elapsed_seconds)));
     videoSetActivityRemaining->setText(
         !terminal && operation.estimated_remaining_seconds.has_value()
-            ? tr("Remaining: %1").arg(formatDuration(
+            ? tr("Remaining: %1").arg(formatClockDuration(
                 *operation.estimated_remaining_seconds))
             : QString());
+    // The Create progress page shows remaining time in its own figures.
+    videoSetActivityRemaining->setVisible(operation.operation_type !=
+        video_set_workflow::OperationType::Encode);
     videoSetActivityWatchdog->setVisible(
         operation.taking_longer_than_usual);
     videoSetAssistantCancelButton->setEnabled(operation.can_cancel);
@@ -6237,6 +6311,145 @@ void DriveManagerUI::renderVideoSetActivity() {
     videoSetDownloadButton->setEnabled(!operation.is_busy &&
         video_set_workflow::is_youtube_playlist_url(
             videoSetPlaylistUrlEdit->text().toStdString()));
+}
+
+void DriveManagerUI::renderVideoSetEncodeProgress() {
+    if (!videoSetEncodeStages || videoSetEncodeStageMarkers.size() != 3 ||
+        videoSetEncodeMetricValues.size() != 4)
+        return;
+    using video_set_workflow::StageStatus;
+    const auto summary = video_set_workflow::summarize_encode_progress(
+        videoSetOperationProgress.view(), videoSetWorkflow.view());
+    const QLocale locale;
+    const QString unknown = QString::fromUtf8("—");
+    const quint64 total = summary.total_parts;
+    const QString verifiedCount = tr("%1 / %2 verified")
+        .arg(locale.toString(static_cast<qulonglong>(summary.verified_parts)),
+             locale.toString(static_cast<qulonglong>(total)));
+    const bool allVerified = total != 0 && summary.verified_parts == total;
+
+    videoSetEncodeMetricTitles[0]->setText(tr("Verified videos"));
+    videoSetEncodeMetricValues[0]->setText(total == 0 ? unknown
+        : QStringLiteral("%1 / %2").arg(
+              locale.toString(static_cast<qulonglong>(summary.verified_parts)),
+              locale.toString(static_cast<qulonglong>(total))));
+    videoSetEncodeMetricTitles[1]->setText(tr("Average speed"));
+    videoSetEncodeMetricValues[1]->setText(summary.bytes_per_second
+        ? tr("%1/s").arg(locale.formattedDataSize(
+              qRound64(*summary.bytes_per_second)))
+        : unknown);
+    videoSetEncodeMetricTitles[2]->setText(tr("Per video"));
+    // Small files finish a part in under a second; "0:00" would read as none.
+    videoSetEncodeMetricValues[2]->setText(!summary.seconds_per_part ? unknown
+        : *summary.seconds_per_part < 1.0 ? QStringLiteral("<0:01")
+        : formatClockDuration(*summary.seconds_per_part));
+    if (summary.running) {
+        videoSetEncodeMetricTitles[3]->setText(tr("Time remaining"));
+        videoSetEncodeMetricValues[3]->setText(summary.remaining_seconds
+            ? formatClockDuration(*summary.remaining_seconds) : unknown);
+    } else {
+        videoSetEncodeMetricTitles[3]->setText(tr("Total time"));
+        videoSetEncodeMetricValues[3]->setText(summary.elapsed_seconds > 0.0
+            ? formatClockDuration(summary.elapsed_seconds) : unknown);
+    }
+    if (auto *verifiedCard = qobject_cast<QFrame *>(
+            videoSetEncodeMetricValues[0]->parentWidget())) {
+        const QString state = allVerified ? QStringLiteral("success")
+                                          : QString();
+        if (verifiedCard->property("vsxState").toString() != state) {
+            verifiedCard->setProperty("vsxState", state);
+            verifiedCard->style()->unpolish(verifiedCard);
+            verifiedCard->style()->polish(verifiedCard);
+        }
+    }
+
+    const quint64 sourceSize = videoSetWorkflow.view().source_size;
+    const std::array<StageStatus, 3> statuses{
+        summary.prepare, summary.build, summary.finalize};
+    const QStringList titles{tr("Prepare the source"),
+                             tr("Create and verify each video"),
+                             tr("Finalize the Video Set")};
+    const auto detailFor = [&](const int stage, const StageStatus status) {
+        if (status == StageStatus::Stopped)
+            return stage == 1 ? verifiedCount : tr("Stopped here");
+        if (stage == 0) {
+            if (status == StageStatus::Active)
+                return tr("Reading the source file");
+            return status == StageStatus::Done && sourceSize != 0
+                ? locale.formattedDataSize(static_cast<qint64>(sourceSize))
+                : QString();
+        }
+        if (stage == 1) {
+            if (status == StageStatus::Active && summary.current_part != 0 &&
+                total != 0)
+                return (summary.verifying_current
+                    ? tr("Video %1 / %2 · verifying locally")
+                    : tr("Video %1 / %2 · creating"))
+                    .arg(locale.toString(
+                             static_cast<qulonglong>(summary.current_part)),
+                         locale.toString(static_cast<qulonglong>(total)));
+            if (status == StageStatus::Pending)
+                return total != 0 ? tr("%1 videos").arg(total) : QString();
+            return verifiedCount;
+        }
+        if (status == StageStatus::Active)
+            return tr("Saving the verified Video Set");
+        return status == StageStatus::Done ? tr("Ready for upload")
+                                           : QString();
+    };
+    const qreal ratio = qMax<qreal>(2.0, devicePixelRatioF());
+    for (int stage = 0; stage < 3; ++stage) {
+        const StageStatus status = statuses[static_cast<std::size_t>(stage)];
+        auto *marker = videoSetEncodeStageMarkers[stage];
+        const int markerKey = static_cast<int>(status);
+        if (marker->property("stageMarker").toInt() != markerKey) {
+            vidstorex_ui::StageMarker kind = vidstorex_ui::StageMarker::Pending;
+            if (status == StageStatus::Active)
+                kind = vidstorex_ui::StageMarker::Active;
+            else if (status == StageStatus::Done)
+                kind = vidstorex_ui::StageMarker::Done;
+            else if (status == StageStatus::Stopped)
+                kind = vidstorex_ui::StageMarker::Stopped;
+            marker->setPixmap(vidstorex_ui::stageMarker(
+                kind, palette(), marker->width(), ratio));
+            marker->setProperty("stageMarker", markerKey);
+        }
+        auto *title = videoSetEncodeStageTitles[stage];
+        title->setText(titles[stage]);
+        const char *stageName = status == StageStatus::Active ? "active"
+            : status == StageStatus::Pending ? "pending"
+            : status == StageStatus::Stopped ? "stopped" : "done";
+        if (title->property("vsxStage").toString() !=
+            QLatin1String(stageName)) {
+            title->setProperty("vsxStage", stageName);
+            title->style()->unpolish(title);
+            title->style()->polish(title);
+        }
+        const QString detail = detailFor(stage, status);
+        videoSetEncodeStageDetails[stage]->setText(detail);
+        title->setAccessibleName(detail.isEmpty()
+            ? titles[stage] : titles[stage] + QStringLiteral(": ") + detail);
+    }
+
+    // Notices are re-rendered from their kind so a language switch after
+    // the operation still shows them in the current language.
+    const QString notice =
+        videoSetProgressPhaseLabel->property("notice").toString();
+    videoSetProgressPhaseLabel->setText(notice == QLatin1String("stopped")
+        ? tr("Stopped safely. You can continue this Video Set later.")
+        : notice == QLatin1String("incomplete")
+        ? tr("The videos were not completely created and verified. Use Resume to keep verified parts and continue later.")
+        : QString());
+    const uint publishedCount =
+        videoSetProgressPartLabel->property("verifiedCount").toUInt();
+    videoSetProgressPartLabel->setText(publishedCount != 0
+        ? tr("All %1 videos were created and verified locally.")
+              .arg(publishedCount)
+        : QString());
+    videoSetProgressPhaseLabel->setVisible(
+        !videoSetProgressPhaseLabel->text().isEmpty());
+    videoSetProgressPartLabel->setVisible(
+        !videoSetProgressPartLabel->text().isEmpty());
 }
 
 void DriveManagerUI::calculateVideoSetPlan() {
@@ -6283,8 +6496,9 @@ void DriveManagerUI::startVideoSetEncode(const bool resume) {
     videoSetAssistantStack->setCurrentIndex(kCreateProgressPage);
     videoSetAssistantProgress->setRange(0, 100);
     videoSetAssistantProgress->setValue(0);
-    videoSetProgressPhaseLabel->setText(tr("Reading source file"));
-    videoSetProgressPartLabel->setText(tr("Preparing Video Set"));
+    // Live state comes from the stage list; these only carry the outcome.
+    videoSetProgressPhaseLabel->setProperty("notice", QString());
+    videoSetProgressPartLabel->setProperty("verifiedCount", 0);
     updateVideoSetAssistant();
     auto arguments = videoSetEncodeArguments("set-encode");
     if (resume) arguments << "--resume";
@@ -6384,12 +6598,6 @@ void DriveManagerUI::handleVideoSetOutput(const QString &text) {
     if (total > 0) {
         videoSetAssistantProgress->setRange(0, total);
         videoSetAssistantProgress->setValue(completed);
-        videoSetProgressPhaseLabel->setText(tr("Checking video"));
-        videoSetProgressPartLabel->setText(
-            tr("Completed %1 of %2 locally verified videos")
-                .arg(completed).arg(total));
-    } else if (videoSetProcessBuffer.contains("Video Set plan")) {
-        videoSetProgressPhaseLabel->setText(tr("Preparing parts"));
     }
 
     const QRegularExpression recoveryPart(
@@ -6434,8 +6642,8 @@ void DriveManagerUI::handleVideoSetFinished(
             videoSetWorkflow.cancel_encoding();
         else if (videoSetActiveCommand == "set-recover")
             videoSetWorkflow.cancel_recovery();
-        videoSetProgressPhaseLabel->setText(
-            "Stopped safely. You can continue this Video Set later.");
+        if (videoSetActiveCommand == "set-encode")
+            videoSetProgressPhaseLabel->setProperty("notice", "stopped");
         updateVideoSetAssistant();
         renderVideoSetActivity();
         return;
@@ -6546,8 +6754,7 @@ void DriveManagerUI::handleVideoSetFinished(
         if (!success || !videoSetProcessBuffer.contains(
                 "locally verified and atomically published")) {
             videoSetWorkflow.cancel_encoding();
-            videoSetProgressPhaseLabel->setText(
-                tr("The videos were not completely created and verified. Use Resume to keep verified parts and continue later."));
+            videoSetProgressPhaseLabel->setProperty("notice", "incomplete");
             videoSetProgressResumeButton->setEnabled(true);
             updateVideoSetAssistant();
             return;
@@ -6566,10 +6773,8 @@ void DriveManagerUI::handleVideoSetFinished(
         videoSetCreateCompletedAt = QDateTime::currentDateTime();
         videoSetAssistantProgress->setRange(0, static_cast<int>(count));
         videoSetAssistantProgress->setValue(static_cast<int>(count));
-        videoSetProgressPhaseLabel->clear();
-        videoSetProgressPartLabel->setText(
-            tr("All %1 videos were created and verified locally.")
-                .arg(count));
+        videoSetProgressPhaseLabel->setProperty("notice", QString());
+        videoSetProgressPartLabel->setProperty("verifiedCount", count);
         videoSetProgressContinueButton->setEnabled(true);
         updateVideoSetAssistant();
         return;
@@ -8192,6 +8397,9 @@ void DriveManagerUI::changeEvent(QEvent *event) {
         if (videoSetSuccessIcon)
             videoSetSuccessIcon->setPixmap(vidstorex_ui::verifiedBadge(
                 palette(), 36, qMax<qreal>(2.0, devicePixelRatioF())));
+        for (auto *marker : videoSetEncodeStageMarkers)
+            marker->setProperty("stageMarker", -1);
+        renderVideoSetEncodeProgress();
     }
 }
 
