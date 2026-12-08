@@ -20,7 +20,7 @@ $head=(& git -c "safe.directory=$($repo.Replace('\','/'))" rev-parse HEAD).Trim(
 if($LASTEXITCODE -ne 0){throw 'Cannot read HEAD'}
 if($ExpectedHead -and $ExpectedHead -ne $head){throw 'Source HEAD changed'}
 $version=[regex]::Match((Get-Content CMakeLists.txt -Raw),'project\(media_storage VERSION ([0-9.]+)').Groups[1].Value
-if($version -ne '1.5.1'){throw 'The reviewed dependency inventory targets Reliquary 1.5.1'}
+if($version -ne '1.5.2'){throw 'The reviewed dependency inventory targets Reliquary 1.5.2'}
 $icon=Join-Path $repo 'assets/windows/reliquary.ico'
 if(-not (Test-Path -LiteralPath $icon)){throw 'BLOCKED: approved Reliquary icon missing'}
 if(-not $Iscc){
@@ -47,6 +47,8 @@ if(-not $UseValidatedBuilds){
   & cmake --build $directory
   if($LASTEXITCODE -ne 0){throw 'Build failed'}
   if($tests -eq 'ON'){
+   # Release evidence includes the opt-in render-time budget instead of skipping it.
+   $env:VIDSTOREX_TEST_PERF_BUDGETS='1'
    & ctest --test-dir $directory -j 1 --no-tests=error --output-on-failure --output-log "$validation/full-suite-final.log"
    if($LASTEXITCODE -ne 0){throw 'Full suite failed; no retries'}
    @{sourceDigest=$sourceDigest;testLogSha=(Get-FileHash "$validation/full-suite-final.log").Hash} | ConvertTo-Json | Set-Content "$validation/test-source-stamp.json"

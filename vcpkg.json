@@ -1,6 +1,6 @@
 {
   "name": "media-storage",
-  "version-string": "1.5.1",
+  "version-string": "1.5.2",
   "builtin-baseline": "99a97de2cb371449d4fb9dc970f2ac562d689ec2",
   "dependencies": [
     {
