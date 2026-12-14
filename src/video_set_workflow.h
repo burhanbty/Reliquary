@@ -357,7 +357,21 @@ struct EncodeProgressSummary {
     RecentSet entry,
     std::size_t maximum = 5);
 
+// yt-dlp ranks AV1 above VP9 and H.264, and YouTube offers AV1 for more and
+// more uploads (often once a video gets views). The bundled FFmpeg has no
+// software AV1 decoder, so ask for H.264 (avc1) first: it is the codec every
+// measured YouTube roundtrip used. Then any non-AV1 stream (VP9 decodes too),
+// then anything, so an AV1-only result still ends in a clear
+// unsupported-codec message rather than "format not available".
 inline constexpr std::string_view kYtDlpFormatSelector =
-    "bv*[height=1080]/bv*[height<=1080]";
+    "bv*[height=1080][vcodec^=avc1]/"
+    "bv*[height=1080][vcodec!^=av01]/"
+    "bv*[height<=1080][vcodec^=avc1]/"
+    "bv*[height<=1080][vcodec!^=av01]/"
+    "bv*[height<=1080]";
+
+// set-inspect / set-recover exit code when downloaded videos use a codec
+// Reliquary cannot decode (AV1). The GUI shows a codec-specific message for it.
+inline constexpr int kUnsupportedVideoCodecExitCode = 6;
 
 } // namespace video_set_workflow

@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
 namespace {
 
 video_set::SetPlan sample_plan(uint32_t parts = 4) {
@@ -151,7 +154,12 @@ TEST(VideoSetWorkflow, YtDlpArgumentsAreShellFreeAndPreserveUrlAndTemplate) {
     const auto args = video_set_workflow::ytdlp_arguments(
         url, std::filesystem::path("C:/Returned Videos"));
     ASSERT_EQ(args.size(), 7u);
-    EXPECT_EQ(args[3], "bv*[height=1080]/bv*[height<=1080]");
+    EXPECT_EQ(args[3],
+              "bv*[height=1080][vcodec^=avc1]/"
+              "bv*[height=1080][vcodec!^=av01]/"
+              "bv*[height<=1080][vcodec^=avc1]/"
+              "bv*[height<=1080][vcodec!^=av01]/"
+              "bv*[height<=1080]");
     EXPECT_NE(args[5].find("%(title)s [%(id)s].%(ext)s"),
               std::string::npos);
     EXPECT_EQ(args.back(), url);
@@ -160,6 +168,44 @@ TEST(VideoSetWorkflow, YtDlpArgumentsAreShellFreeAndPreserveUrlAndTemplate) {
         EXPECT_EQ(argument.find("powershell"), std::string::npos);
         EXPECT_EQ(argument.find("cmd.exe"), std::string::npos);
     }
+}
+
+TEST(VideoSetWorkflow, YtDlpSelectorPrefersH264AndKeepsAv1ForLast) {
+    // yt-dlp ranks AV1 first, but the bundled FFmpeg cannot decode AV1 in
+    // software. Every alternative except the final fallback must either ask
+    // for H.264 (avc1) or exclude AV1, and H.264 must lead at each height.
+    std::vector<std::string> alternatives;
+    std::string current;
+    for (const char c : video_set_workflow::kYtDlpFormatSelector) {
+        if (c == '/') {
+            alternatives.push_back(current);
+            current.clear();
+        } else {
+            current.push_back(c);
+        }
+    }
+    alternatives.push_back(current);
+    ASSERT_EQ(alternatives.size(), 5u);
+    EXPECT_EQ(alternatives.front(), "bv*[height=1080][vcodec^=avc1]");
+    for (std::size_t i = 0; i + 1 < alternatives.size(); ++i) {
+        const auto &alternative = alternatives[i];
+        EXPECT_TRUE(alternative.find("[vcodec^=avc1]") != std::string::npos ||
+                    alternative.find("[vcodec!^=av01]") != std::string::npos)
+            << alternative;
+        if (alternative.find("[vcodec!^=av01]") != std::string::npos) {
+            const std::string height =
+                alternative.substr(0, alternative.find(']') + 1);
+            ASSERT_GT(i, 0u);
+            EXPECT_EQ(alternatives[i - 1], height + "[vcodec^=avc1]");
+        }
+    }
+    EXPECT_EQ(alternatives.back(), "bv*[height<=1080]");
+}
+
+TEST(VideoSetWorkflow, UnsupportedCodecExitCodeIsDistinct) {
+    // 3 incomplete, 4 corrupt, 5 hash mismatch; the GUI keys its AV1 message
+    // on this value, so it must not collide with them.
+    EXPECT_EQ(video_set_workflow::kUnsupportedVideoCodecExitCode, 6);
 }
 
 TEST(VideoSetWorkflow, PlaylistValidationRejectsInjectionAndNonPlaylistUrls) {

@@ -68,6 +68,8 @@ No Google Cloud or OAuth setup is needed:
 4. When you need the file back, give Reliquary the playlist link, download the parts and start **Recover**.
 5. Check the final SHA-256 result.
 
+If you download the videos yourself instead, pick the **H.264 (avc1)** format. YouTube also offers some videos as AV1, which this build cannot read, so Reliquary's own download asks for H.264 first. AV1 files are reported as an unsupported codec, not as corrupt.
+
 An OAuth-based Experimental YouTube Sync exists under `Advanced → Experimental`, but it needs a Google Cloud/API setup and is not part of the standard flow.
 
 ## Build from source

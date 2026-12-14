@@ -3,6 +3,7 @@
 #include "media_storage.h"
 #include "safe_output.h"
 #include "video_set.h"
+#include "video_set_workflow.h"
 #include "directory_publish.h"
 
 #include <algorithm>
@@ -36,6 +37,33 @@ constexpr int kExitUsage = 2;
 constexpr int kExitIncomplete = 3;
 constexpr int kExitCorrupt = 4;
 constexpr int kExitHash = 5;
+constexpr int kExitUnsupportedCodec =
+    video_set_workflow::kUnsupportedVideoCodecExitCode;
+
+// A downloaded video this build cannot decode because of its codec (AV1).
+// Kept apart from corrupt videos: the data may be intact, only the download
+// format is wrong, and "download it again" would fetch the same codec.
+struct UnsupportedVideo {
+    std::filesystem::path path;
+    std::string detail;
+};
+
+class UnsupportedCodecVideos : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+[[noreturn]] void throw_unsupported_codec(
+    const std::vector<UnsupportedVideo> &videos) {
+    const auto name = videos.front().path.filename().u8string();
+    throw UnsupportedCodecVideos(
+        std::to_string(videos.size()) +
+        (videos.size() == 1 ? " downloaded video uses"
+                            : " downloaded videos use") +
+        " a video codec Reliquary cannot decode. \"" +
+        std::string(name.begin(), name.end()) + "\": " +
+        videos.front().detail);
+}
 
 struct Options {
     std::string input;
@@ -232,6 +260,10 @@ void print_help(const char *program) {
         << "\nRecovery options:\n"
         << "  --manifest <json> --videos-dir <folder> --output-dir <folder>\n"
         << "  --output-name <safe-name> --resume --restart-recovery --overwrite\n"
+        << "\nExit codes: 3 incomplete, 4 corrupt or conflicting parts, 5 full-file SHA-256\n"
+        << "mismatch, " << kExitUnsupportedCodec
+        << " downloaded videos use a codec this build cannot decode (AV1;\n"
+        << "download the H.264/avc1 versions instead).\n"
         << "\n" << kRealYoutubeValidation.cli_statement << "\n"
         << "Always verify successful recovery using the final full-file SHA-256 result.\n"
         << "\nResilient remains the default. High Capacity is explicit opt-in. The size defaults\n"
@@ -367,9 +399,10 @@ ms_encoding_mode_t mode_for(const ReliabilityProfile profile) {
         MS_ENCODING_MODE_HIGH_CAPACITY : MS_ENCODING_MODE_RESILIENT;
 }
 
-bool decode_video(const std::filesystem::path &video,
-                  const std::filesystem::path &payload,
-                  const std::string &password, ms_result_t *result = nullptr) {
+ms_status_t decode_video_status(const std::filesystem::path &video,
+                                const std::filesystem::path &payload,
+                                const std::string &password,
+                                ms_result_t *result = nullptr) {
     const std::string video_text = video.string();
     const std::string payload_text = payload.string();
     ms_decode_options_t options{};
@@ -377,7 +410,13 @@ bool decode_video(const std::filesystem::path &video,
     options.output_path = payload_text.c_str();
     options.password = password.c_str();
     options.password_len = password.size();
-    return ms_decode(&options, result) == MS_OK;
+    return ms_decode(&options, result);
+}
+
+bool decode_video(const std::filesystem::path &video,
+                  const std::filesystem::path &payload,
+                  const std::string &password, ms_result_t *result = nullptr) {
+    return decode_video_status(video, payload, password, result) == MS_OK;
 }
 
 bool envelope_matches(const PartEnvelopeV1 &actual, const SetPlan &plan,
@@ -576,6 +615,7 @@ std::vector<Candidate> scan_candidates(const std::vector<std::filesystem::path> 
                                        const std::filesystem::path &temporary,
                                        const std::string &password,
                                        std::vector<std::filesystem::path> &corrupt_videos,
+                                       std::vector<UnsupportedVideo> &unsupported_videos,
                                        const ProgressReporter *progress = nullptr) {
     std::vector<Candidate> candidates;
     std::size_t ordinal = 0;
@@ -597,7 +637,15 @@ std::vector<Candidate> scan_candidates(const std::vector<std::filesystem::path> 
             .corrupt = corrupt_videos.size()
         });
         const auto payload = temporary / ("scan-" + std::to_string(ordinal++) + ".payload");
-        if (!decode_video(video, payload, password)) {
+        const ms_status_t decoded = decode_video_status(video, payload, password);
+        if (decoded == MS_ERR_UNSUPPORTED_CODEC) {
+            const char *detail = ms_last_error_detail();
+            unsupported_videos.push_back(
+                {video, detail && *detail ? detail : ms_status_string(decoded)});
+            std::error_code ignored; std::filesystem::remove(payload, ignored);
+            continue;
+        }
+        if (decoded != MS_OK) {
             corrupt_videos.push_back(video);
             if (progress) progress->emit({
                 .phase = "reading_metadata",
@@ -952,8 +1000,9 @@ int do_inspect(const Options &options) {
                    .corrupt = 0});
     const auto temporary = unique_scan_directory(std::filesystem::temp_directory_path());
     std::vector<std::filesystem::path> corrupt;
+    std::vector<UnsupportedVideo> unsupported;
     const auto candidates = scan_candidates(
-        videos, temporary, options.password, corrupt, &progress);
+        videos, temporary, options.password, corrupt, unsupported, &progress);
     std::error_code ignored; std::filesystem::remove_all(temporary, ignored);
     std::map<std::string, std::map<uint32_t, std::vector<Candidate>>> sets;
     for (const auto &c : candidates)
@@ -1006,6 +1055,13 @@ int do_inspect(const Options &options) {
         std::cout << ", duplicates " << duplicate_count
                   << ", conflicts " << conflict_count
                   << ", missing " << missing_count << "\n";
+    }
+    if (!unsupported.empty()) {
+        std::cout << "Unsupported codec videos: " << unsupported.size() << "\n";
+        // Unrelated AV1 files next to a complete set are only noted; when no
+        // set is complete they are the likely cause and must be named.
+        if (sets.empty() || missing_total != 0)
+            throw_unsupported_codec(unsupported);
     }
     if (!corrupt.empty()) std::cout << "Corrupt/unreadable videos: " << corrupt.size() << "\n";
     std::vector<std::string> unreadable_videos;
@@ -1069,8 +1125,11 @@ int do_recover(const Options &options) {
     if (videos.empty()) throw std::runtime_error("no supported video files found for recovery");
     const auto temporary = unique_scan_directory(output);
     std::vector<std::filesystem::path> unreadable;
+    std::vector<UnsupportedVideo> unsupported;
     const auto candidates = scan_candidates(
-        videos, temporary, options.password, unreadable, &progress);
+        videos, temporary, options.password, unreadable, unsupported, &progress);
+    if (!unsupported.empty())
+        std::cout << "Unsupported codec videos: " << unsupported.size() << "\n";
     std::map<std::string, std::vector<Candidate>> groups;
     for (const auto &c : candidates) groups[id_hex(c.envelope.set_id)].push_back(c);
     if (manifest_plan) {
@@ -1082,6 +1141,7 @@ int do_recover(const Options &options) {
     }
     if (groups.empty()) {
         std::error_code ignored; std::filesystem::remove_all(temporary, ignored);
+        if (!unsupported.empty()) throw_unsupported_codec(unsupported);
         std::cerr << "No valid embedded Video Set envelopes were recovered; corrupt videos: " << unreadable.size() << "\n";
         return kExitCorrupt;
     }
@@ -1118,6 +1178,10 @@ int do_recover(const Options &options) {
                 corrupt_indices.insert(corrupt_indices.end(), missing.begin(),
                                        missing.begin() + static_cast<std::ptrdiff_t>(count));
             }
+        }
+        if (!unsupported.empty() && !missing.empty()) {
+            std::error_code ignored; std::filesystem::remove_all(temporary, ignored);
+            throw_unsupported_codec(unsupported);
         }
         if (manifest_plan || missing.empty()) {
             uint64_t covered = 0;
@@ -1300,6 +1364,16 @@ int run(const int argc, char *argv[]) {
         if (command == "set-status") return do_status(options);
         if (command == "set-inspect") return do_inspect(options);
         return do_recover(options);
+    } catch (const UnsupportedCodecVideos &error) {
+        if (parsed_options && operation != "none")
+            ProgressReporter(*parsed_options, operation).emit({
+                .type = "error", .phase = "failed",
+                .message = error.what(),
+                .suggested_action =
+                    "Download the H.264 (avc1) versions of the videos, then scan again.",
+                .can_retry = true, .exit_code = kExitUnsupportedCodec});
+        std::cerr << "Video Set error: " << error.what() << "\n";
+        return kExitUnsupportedCodec;
     } catch (const std::runtime_error &error) {
         if (std::string(error.what()) == "__help__") return 0;
         if (parsed_options && operation != "none")

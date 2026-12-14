@@ -20,6 +20,7 @@
 #include "dct_common.h"
 #include "decoder.h"
 #include "performance_profiler.h"
+#include "video_codec_support.h"
 
 #include <algorithm>
 #include <array>
@@ -92,10 +93,10 @@ void VideoDecoder::init_decoder(const std::string &input_path) {
     }
 
     const AVStream *stream = format_ctx_->streams[video_stream_index_];
-    const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
-    if (!codec) {
-        throw std::runtime_error("Failed to find decoder");
-    }
+    // Throws UnsupportedVideoCodecError for AV1 without a software decoder,
+    // instead of failing later on every frame.
+    const AVCodec *codec = video_codec_support::require_software_decoder(
+        stream->codecpar->codec_id);
 
     codec_ctx_ = avcodec_alloc_context3(codec);
     if (!codec_ctx_) {

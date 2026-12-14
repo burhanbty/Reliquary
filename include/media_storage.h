@@ -73,6 +73,9 @@ typedef enum {
     MS_ERR_PREFLIGHT_STALE = 9,
     MS_ERR_UNSUPPORTED_FORMAT = 10,
     MS_ERR_CORRUPT = 11,
+    /* The video uses a codec this build cannot decode (for example AV1
+     * without a software AV1 decoder); ms_last_error_detail() names it. */
+    MS_ERR_UNSUPPORTED_CODEC = 12,
 } ms_status_t;
 
 typedef enum {
@@ -341,7 +344,9 @@ MS_API ms_status_t ms_estimate_encode(
  *
  * @param options  Decoding parameters (input/output paths, password, etc.).
  * @param result   Optional pointer to receive statistics about the operation.
- * @return         MS_OK on success, or an error code.
+ * @return         MS_OK on success, or an error code. MS_ERR_UNSUPPORTED_CODEC
+ *                 means the video itself cannot be read by this build (for
+ *                 example an AV1 download); it says nothing about the data.
  */
 MS_API ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result);
 

@@ -3,6 +3,7 @@
 #include "configuration.h"
 #include "safe_output.h"
 #include "video_encoder.h"
+#include "video_set_workflow.h"
 #include "libs/picosha2.h"
 
 #include <algorithm>
@@ -1076,7 +1077,7 @@ void write_manual_workflow_files(const std::filesystem::path &set_root,
             << "New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null\n"
             << "$log = Join-Path $OutputDirectory 'download_returned_playlist.log'\n"
             << "$template = Join-Path $OutputDirectory '%(title)s [%(id)s].%(ext)s'\n"
-            << "& $ytDlp.Source '--no-part' '--format' 'bestvideo[height=1080]/bestvideo[height<=1080]' '--output' $template $PlaylistUrl 2>&1 | Tee-Object -FilePath $log\n"
+            << "& $ytDlp.Source '--no-part' '--format' '" << video_set_workflow::kYtDlpFormatSelector << "' '--output' $template $PlaylistUrl 2>&1 | Tee-Object -FilePath $log\n"
             << "if ($LASTEXITCODE -ne 0) { throw \"yt-dlp failed with exit code $LASTEXITCODE\" }\n"
             << "Write-Output \"Downloads complete. Recovery reads embedded Video Set metadata, not names or playlist order. Log: $log\"\n";
         out.close(); safe.commit();

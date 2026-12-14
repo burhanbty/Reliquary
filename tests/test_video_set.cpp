@@ -1,4 +1,5 @@
 #include "video_set.h"
+#include "video_set_workflow.h"
 
 #include <gtest/gtest.h>
 
@@ -268,6 +269,10 @@ TEST_F(VideoSetTest, ReportsAndManualHelperContainNoSecretsOrAbsoluteSourcePath)
     EXPECT_NE(helper.find("%(title)s"), std::string::npos);
     EXPECT_NE(helper.find("yt-dlp was not found"), std::string::npos);
     EXPECT_NE(helper.find("download_returned_playlist.log"), std::string::npos);
+    // The manual helper must ask for the same H.264-first formats as the GUI.
+    EXPECT_NE(helper.find("'" + std::string(
+                  video_set_workflow::kYtDlpFormatSelector) + "'"),
+              std::string::npos);
 }
 
 TEST_F(VideoSetTest, HighCapacityConfigIdAndResilientDefaultRemainStable) {

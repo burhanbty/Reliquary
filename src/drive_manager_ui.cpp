@@ -6648,6 +6648,39 @@ void DriveManagerUI::handleVideoSetFinished(
         renderVideoSetActivity();
         return;
     }
+    if (exitStatus == QProcess::NormalExit &&
+        exitCode == video_set_workflow::kUnsupportedVideoCodecExitCode &&
+        (videoSetActiveCommand == "set-inspect" ||
+         videoSetActiveCommand == "set-recover")) {
+        // Not corruption: the download format is wrong, and "download the
+        // affected videos again" would fetch the same AV1 stream.
+        const std::string message = QT_TR_NOOP(
+            "These videos use a video codec Reliquary cannot read (AV1).");
+        const std::string action = QT_TR_NOOP(
+            "Download the H.264 (avc1) versions of the videos, then scan again.");
+        (void) videoSetOperationProgress.fail(
+            operationId, QDateTime::currentMSecsSinceEpoch(), exitCode,
+            message, action);
+        videoSetWorkflow.fail(message, action);
+        updateVideoSetAssistant();
+        renderVideoSetActivity();
+        if (videoSetInstantRecoveryActive) {
+            videoSetInstantRecoveryStatus->setText(tr(
+                "The downloaded videos use AV1, a codec Reliquary cannot read. Download the H.264 (avc1) versions and recover them manually."));
+            try {
+                auto state = instant_recovery::read_job_state(
+                    std::filesystem::path(videoSetInstantRecoveryJobRoot.toStdWString()) /
+                    "job_state.json");
+                state.phase = instant_recovery::Phase::NeedsAttention;
+                state.updated_at_epoch_seconds = QDateTime::currentSecsSinceEpoch();
+                instant_recovery::write_job_state_atomic(
+                    std::filesystem::path(videoSetInstantRecoveryJobRoot.toStdWString()) /
+                    "job_state.json", state);
+            } catch (...) {}
+            videoSetInstantRecoveryActive = false;
+        }
+        return;
+    }
     const bool hasFinalScanSummary =
         videoSetOperationProgress.view().has_scan_summary &&
         !videoSetOperationProgress.view().status.empty();

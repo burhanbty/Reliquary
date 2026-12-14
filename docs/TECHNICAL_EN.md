@@ -215,8 +215,11 @@ Ambiguous names, missing IDs, and multiple files for one case remain
 **Needs mapping**; use one or more `--map "filename.webm=yt001"` options or
 the GUI mapping field rather than accepting a guess.
 
-The real analyzer opens MP4/H.264, WebM/VP9, WebM/AV1, and other containers
-and codecs that the linked FFmpeg build can safely decode. It analyzes the
+The real analyzer opens MP4/H.264, WebM/VP9, and other containers and codecs
+that the linked FFmpeg build can decode in software. AV1 downloads need a
+software AV1 decoder (libdav1d or libaom), which the release build does not
+link; without one the analyzer reports the codec as unsupported instead of
+failing on the first frame. It analyzes the
 download directly—there is no intermediate MP4 transcode. Each observation
 records container, codec/profile/tag, pixel format, dimensions, display
 aspect ratio, FPS, time base, duration, decoded frames, file size, SHA-256,
@@ -1097,9 +1100,22 @@ processes, so the GUI remains responsive and established resume/atomic-output
 behavior is preserved. After upload, the Assistant can invoke a selected or
 detected `yt-dlp` executable directly with a separate argument list; it does
 not build a shell command and does not depend on PowerShell ExecutionPolicy.
-It uses `bv*[height=1080]/bv*[height<=1080]`, downloads into the set's
-`returned/` folder, and automatically scans successful downloads. The
-generated PowerShell helper remains available for CLI/manual workflows.
+It asks for H.264 first (`bv*[height=1080][vcodec^=avc1]`), then any
+non-AV1 1080p stream, then lower heights, with AV1 only as a last resort;
+downloads into the set's `returned/` folder; and automatically scans
+successful downloads. The generated PowerShell helper uses the same selector
+and remains available for CLI/manual workflows.
+
+AV1 is avoided because the bundled FFmpeg has no software AV1 decoder (its
+built-in `av1` decoder only drives hardware decoders, which Reliquary does not
+set up), while yt-dlp ranks AV1 first whenever YouTube offers it. A video that
+still arrives as AV1 is reported as an unsupported codec, not as corruption:
+`decode` returns `MS_ERR_UNSUPPORTED_CODEC` ("unsupported video codec", with
+the codec named in `ms_last_error_detail()`), and `set-inspect`/`set-recover`
+exit with code 6 when such videos keep a set from being complete. Unrelated
+AV1 files next to a complete set are only counted. If you download parts
+yourself, pick the H.264 (avc1) format, for example
+`yt-dlp -f "bv*[height=1080][vcodec^=avc1]" <playlist-url>`.
 
 Missing or corrupt parts are shown with re-download guidance, identical
 duplicates are reported but remain usable, and conflicting duplicates block

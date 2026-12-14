@@ -211,6 +211,7 @@ int main(int argc, char *argv[]) {
     QString instantRecoverySmokeRoot;
     QString instantRecoveryFakeYtDlp;
     QString instantRecoveryFixtureVideos;
+    bool instantRecoveryExpectUnsupportedCodec = false;
     QString youtubeSyncSmokeRoot;
     QString youtubeSyncManifest;
     QString onboardingSmokeRoot;
@@ -248,6 +249,8 @@ int main(int argc, char *argv[]) {
         } else if (argument == "--instant-recovery-fixture-videos" &&
                    i + 1 < argc) {
             instantRecoveryFixtureVideos = QString::fromLocal8Bit(argv[++i]);
+        } else if (argument == "--instant-recovery-expect-unsupported-codec") {
+            instantRecoveryExpectUnsupportedCodec = true;
         } else if (argument == "--onboarding-smoke-root" && i + 1 < argc) {
             onboardingSmokeRoot = QString::fromLocal8Bit(argv[++i]);
         } else if (argument == "--settings-migration-smoke-root" &&
@@ -995,8 +998,45 @@ int main(int argc, char *argv[]) {
              observedPhases, activityPanel, activityTitle,
              activityDescription, instantRecoverySmokeRoot,
              resultCard, activityDetailsButton, activityDetails,
-             applicationHeader, workflowStepper, playlist, output, start]() {
+             applicationHeader, workflowStepper, playlist, output, start,
+             instantRecoveryExpectUnsupportedCodec]() {
             *elapsed += 100;
+            if (instantRecoveryExpectUnsupportedCodec) {
+                // The fake playlist returns an AV1 video: the GUI must name
+                // the codec instead of reporting corrupt parts, and must not
+                // produce an output file.
+                const bool succeeded = success->isVisible();
+                const bool namedCodec = status->text().contains("AV1") &&
+                    status->text().contains("H.264 (avc1)");
+                if (status->text().contains("one complete recoverable set")) {
+                    qCritical() << "AV1 playlist was reported as an incomplete "
+                                   "or corrupt set:" << status->text();
+                    app.exit(92);
+                    timer->stop();
+                    window.close();
+                    delete elapsed;
+                    delete observedPhases;
+                    return;
+                }
+                if (succeeded || namedCodec) {
+                    window.grab().save(QDir(instantRecoverySmokeRoot)
+                        .filePath("instant-unsupported-codec.png"));
+                    if (succeeded ||
+                        QFileInfo::exists(QDir(recovered).filePath("source.bin"))) {
+                        qCritical() << "AV1 playlist recovery reported success";
+                        app.exit(91);
+                    } else {
+                        qInfo() << "Instant Recovery unsupported codec E2E complete:"
+                                << status->text();
+                        app.exit(0);
+                    }
+                    timer->stop();
+                    window.close();
+                    delete elapsed;
+                    delete observedPhases;
+                    return;
+                }
+            }
             const auto savePhase = [&](const QString &phase,
                                        const QString &filename) {
                 if (observedPhases->contains(phase)) return;
@@ -1044,7 +1084,10 @@ int main(int argc, char *argv[]) {
             }
             if (activityPanel->property("observedScan").toBool() &&
                 !observedPhases->contains("scan")) {
-                if (!activityDescription->text().contains(
+                // An AV1 scan fails within a tick, so its description may
+                // already show the failure; the codec check above covers it.
+                if (!instantRecoveryExpectUnsupportedCodec &&
+                    !activityDescription->text().contains(
                         "not being rebuilt yet", Qt::CaseInsensitive)) {
                     qCritical() << "Instant scan implied file rebuilding";
                     app.exit(86); timer->stop(); return;

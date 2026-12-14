@@ -50,6 +50,7 @@
 #include "performance_profiler.h"
 #include "safe_output.h"
 #include "stream.h"
+#include "video_codec_support.h"
 #include "video_decoder.h"
 #include "video_encoder.h"
 
@@ -1002,6 +1003,9 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
 
         total_frames_read = video_decoder.frames_read();
         high_capacity_decoded = video_decoder.block_size() == 4;
+    } catch (const video_codec_support::UnsupportedVideoCodecError &error) {
+        set_error_detail(error.what());
+        return MS_ERR_UNSUPPORTED_CODEC;
     } catch (const std::exception &error) {
         // VideoDecoder names the input video it could not open.
         set_error_detail(error.what());
@@ -1280,6 +1284,8 @@ ms_status_t ms_stream_decode(const ms_stream_decode_options_t *options, ms_resul
                 vdec = std::make_unique<VideoDecoder>(
                     stream_url, &profiler);
                 break;
+            } catch (const video_codec_support::UnsupportedVideoCodecError &) {
+                throw; // Retrying cannot change the stream's codec.
             } catch (...) {
                 if (attempt + 1 >= max_retries) throw;
                 std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -1323,6 +1329,10 @@ ms_status_t ms_stream_decode(const ms_stream_decode_options_t *options, ms_resul
         }
 
         total_frames_read = vdec->frames_read();
+    } catch (const video_codec_support::UnsupportedVideoCodecError &e) {
+        set_error_detail(e.what());
+        fprintf(stderr, "Stream decode error: %s\n", e.what());
+        return MS_ERR_UNSUPPORTED_CODEC;
     } catch (const std::exception &e) {
         fprintf(stderr, "Stream decode error: %s\n", e.what());
         return MS_ERR_DECODE_FAILED;
@@ -1390,6 +1400,7 @@ const char *ms_status_string(const ms_status_t status) {
         case MS_ERR_PREFLIGHT_STALE: return "preflight estimate is stale";
         case MS_ERR_UNSUPPORTED_FORMAT: return "unsupported video format";
         case MS_ERR_CORRUPT: return "corrupted Fast Local data";
+        case MS_ERR_UNSUPPORTED_CODEC: return "unsupported video codec";
         default:                 return "unknown error";
     }
 }

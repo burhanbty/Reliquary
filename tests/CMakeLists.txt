@@ -36,6 +36,7 @@ add_executable(media_storage_tests
         test_instant_recovery.cpp
         test_youtube_sync.cpp
         test_random_file_id.cpp
+        test_video_codec_support.cpp
         "${CMAKE_SOURCE_DIR}/src/video_set_cli.cpp"
 )
 reliquary_use_utf8_code_page(media_storage_tests)
@@ -206,6 +207,22 @@ if (TARGET media_storage_gui)
             "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QWindowsIntegrationPlugin>")
     endif ()
     add_test(
+            NAME GUI.InstantPlaylistRecoveryUnsupportedCodec
+            COMMAND ${CMAKE_COMMAND}
+                    "-DGUI=$<TARGET_FILE:media_storage_gui>"
+                    "-DFAKE_YTDLP=$<TARGET_FILE:fake_ytdlp>"
+                    "-DAV1_FIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/av1-64x64.webm"
+                    "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/gui_unsupported_codec"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/test_gui_unsupported_codec.cmake"
+    )
+    set_tests_properties(GUI.InstantPlaylistRecoveryUnsupportedCodec
+        PROPERTIES TIMEOUT 180)
+    if (WIN32 AND TARGET Qt6::QWindowsIntegrationPlugin)
+        set_tests_properties(GUI.InstantPlaylistRecoveryUnsupportedCodec
+            PROPERTIES ENVIRONMENT
+            "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QWindowsIntegrationPlugin>")
+    endif ()
+    add_test(
             NAME GUI.YouTubeSyncE2E
             COMMAND ${CMAKE_COMMAND}
                     "-DGUI=$<TARGET_FILE:media_storage_gui>"
@@ -250,6 +267,15 @@ add_test(
         "-DCLI=$<TARGET_FILE:media_storage>"
         "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_video_set_integration"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli_video_set.cmake"
+)
+
+add_test(
+        NAME CLI.UnsupportedVideoCodec
+        COMMAND ${CMAKE_COMMAND}
+        "-DCLI=$<TARGET_FILE:media_storage>"
+        "-DAV1_FIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/av1-64x64.webm"
+        "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_unsupported_codec"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli_unsupported_codec.cmake"
 )
 
 # Turkish letters, spaces and an emoji in every folder and file name; this

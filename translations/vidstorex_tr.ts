@@ -1537,6 +1537,18 @@ VidStoreX hesabınızda hiçbir zaman oturum açmaz ve otomatik yükleme yapmaz.
         <translation>Bir veya daha fazla parça bozuk ya da doğrulanamadı.</translation>
     </message>
     <message>
+        <source>These videos use a video codec Reliquary cannot read (AV1).</source>
+        <translation>Bu videolar Reliquary&apos;nin okuyamadığı bir video codec&apos;i kullanıyor (AV1).</translation>
+    </message>
+    <message>
+        <source>Download the H.264 (avc1) versions of the videos, then scan again.</source>
+        <translation>Videoların H.264 (avc1) sürümlerini indirip yeniden tarayın.</translation>
+    </message>
+    <message>
+        <source>The downloaded videos use AV1, a codec Reliquary cannot read. Download the H.264 (avc1) versions and recover them manually.</source>
+        <translation>İndirilen videolar Reliquary&apos;nin okuyamadığı AV1 codec&apos;ini kullanıyor. H.264 (avc1) sürümlerini indirip elle kurtarın.</translation>
+    </message>
+    <message>
         <source>Download the affected videos again, then rescan.</source>
         <translation>Etkilenen videoları yeniden indirip tekrar tarayın.</translation>
     </message>
