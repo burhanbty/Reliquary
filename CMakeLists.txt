@@ -24,6 +24,20 @@ option(BUILD_TESTS "Build test suite" OFF)
 option(MEDIA_STORAGE_STATIC_BINARIES "Build fully static executables" OFF)
 option(BUILD_GUI "Build the Qt GUI executable" ON)
 
+# Source files are UTF-8 (BOM-less) and contain literals such as "—" and "→".
+# Without /utf-8, MSVC reads them in the build machine's ANSI code page, so
+# the same source produced different bytes on a Turkish (1254), an English
+# (1252) or an East Asian machine. Qt only adds /utf-8 to the GUI target, so
+# set it, the conformance switches and a real warning level for every target.
+# (CMake >= 3.15 no longer injects /W3, which left MSVC at its default /W1.)
+if (MSVC)
+    add_compile_options(
+            "$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>"
+            "$<$<COMPILE_LANGUAGE:CXX>:/permissive-;/Zc:__cplusplus;/W3>")
+elseif (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Wall>")
+endif ()
+
 # On Windows every Reliquary executable (CLI, GUI and test programs) runs with
 # the UTF-8 active code page, so argv, narrow CRT/Win32 file APIs,
 # std::filesystem narrow conversions, Qt's local 8-bit codec and FFmpeg's
