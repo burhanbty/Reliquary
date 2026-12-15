@@ -345,6 +345,10 @@ struct EncodeProgressSummary {
 [[nodiscard]] std::vector<std::string> ytdlp_arguments(
     std::string_view playlist_url,
     const std::filesystem::path &returned_directory);
+// Picks the yt-dlp to run: the one the user selected, then the copy shipped
+// next to Reliquary (the reviewed, tested version), and only then whatever
+// is on PATH. A stale PATH install (an old winget or pip copy) must not
+// shadow the shipped one: YouTube changes break old yt-dlp releases.
 [[nodiscard]] std::string select_ytdlp_executable(
     std::string path_candidate,
     std::vector<std::string> tool_candidates,

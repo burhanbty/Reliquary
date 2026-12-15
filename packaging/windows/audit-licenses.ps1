@@ -44,9 +44,9 @@ foreach($file in $files | Where-Object { $_.Name -match '^(MSVCP|VCRUNTIME|VCOMP
  $inventory.Add([ordered]@{component='Microsoft Visual C++ runtime';version=$file.VersionInfo.FileVersion;files=@($file.Name);source='Visual Studio 2022 VC/Redist/MSVC/14.44.35112/x64 (unmodified)';license='Microsoft Visual Studio redistributable code terms';notice='licenses/MSVC-REDIST.txt'})
 }
 $ytHash=(Get-FileHash -LiteralPath "$StageDir/yt-dlp.exe" -Algorithm SHA256).Hash
-if($ytHash -ne '52FE3C26DCF71FBDC85B528589020BB0B8E383155CFA81B64DD447BBE35E24B8'){throw 'Unreviewed yt-dlp binary'}
+if($ytHash -ne '4ECF269CF8D492DF9A1E5C8B52658A2B531BB18CB7739045229707FA3D8C76B6'){throw 'Unreviewed yt-dlp binary'}
 $covered['yt-dlp.exe']=$true
-$inventory.Add([ordered]@{component='yt-dlp Windows PyInstaller bundle';version='2026.07.04';files=@('yt-dlp.exe');sha256=$ytHash;source='https://github.com/yt-dlp/yt-dlp/tree/997fa140840a08df3938b40da470c78049fef1f6';license='Unlicense for yt-dlp; bundled third-party licenses apply separately';notice='licenses/yt-dlp-THIRD_PARTY_LICENSES.txt and supplemental notices'})
+$inventory.Add([ordered]@{component='yt-dlp Windows PyInstaller bundle';version='2026.12.12';files=@('yt-dlp.exe');sha256=$ytHash;source='https://github.com/yt-dlp/yt-dlp/tree/0a046790f7f0bbf3b8e8e5d518ed3e1d4f7beb2e';license='Unlicense for yt-dlp; bundled third-party licenses apply separately';notice='licenses/yt-dlp-THIRD_PARTY_LICENSES.txt and supplemental notices'})
 foreach($name in @('Reliquary.exe','media_storage.exe','media_storage.dll')){$covered[$name]=$true}
 foreach($file in $files | Where-Object Extension -In '.exe','.dll'){
  $relative=[IO.Path]::GetRelativePath($StageDir,$file.FullName).Replace('\','/')
@@ -61,7 +61,7 @@ $lines.Add('Reliquary 1.5.2 - Third-party notices and provenance')
 $lines.Add('Reliquary is GPL-3.0-or-later. See LICENSE.txt. This distribution includes GPL-enabled FFmpeg and x264; it is not an LGPL-only FFmpeg build.')
 $lines.Add('Dependency versions and vcpkg provenance are in dependency-provenance.json. Full license texts are in licenses/. FreeType is used under its FTL option.')
 $lines.Add('Portions of this software are copyright (c) The FreeType Project (www.freetype.org). All rights reserved.')
-$lines.Add('yt-dlp is the unmodified Windows 2026.07.04 bundle, SHA-256 '+$ytHash+'. Its Python 3.10/OpenSSL 1.1 notices supplement the upstream aggregate. setuptools vendored modules have separate notices. Subversions not independently encoded are identified by the enclosing bundle, not guessed.')
+$lines.Add('yt-dlp is the unmodified Windows 2026.12.12 bundle, SHA-256 '+$ytHash+'. Its Python 3.14/OpenSSL 3.5/PyInstaller notices supplement the upstream aggregate. Subversions not independently encoded are identified by the enclosing bundle, not guessed.')
 $lines.Add('This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit (http://www.openssl.org/). This product includes cryptographic software written by Eric Young (eay@cryptsoft.com).')
 $lines.Add('Windows system DLLs are not redistributed. Microsoft runtime files are unmodified app-local redistributables. FFmpeg shared libraries serve the native application; standalone ffmpeg.exe/ffprobe.exe are not invoked by Reliquary. Optional yt-dlp postprocessing requiring those tools is not included.')
 $lines.Add('Source: https://github.com/burhanbty/Reliquary . Before public publication, provide the matching Reliquary source revision and corresponding dependency sources/build patches alongside the binary download under their applicable licenses. Local packaging does not publish a source offer or create a release URL.')

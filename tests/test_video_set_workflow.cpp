@@ -225,20 +225,37 @@ TEST(VideoSetWorkflow, PlaylistValidationRejectsInjectionAndNonPlaylistUrls) {
         "https://youtube.com/playlist?list="));
 }
 
-TEST(VideoSetWorkflow, YtDlpDetectionUsesPathToolsThenSavedSelection) {
+TEST(VideoSetWorkflow, YtDlpDetectionPrefersSavedThenBundledThenPath) {
     const auto executable = [](const std::string_view value) {
         return value == "C:/Program Files/yt-dlp.exe" ||
+               value == "C:/App/tools/yt-dlp.exe" ||
                value == "C:/Saved Tools/yt-dlp.exe";
     };
+    // The user's own selection wins over everything else.
     EXPECT_EQ(video_set_workflow::select_ytdlp_executable(
                   "C:/Program Files/yt-dlp.exe",
                   {"C:/App/tools/yt-dlp.exe"},
                   "C:/Saved Tools/yt-dlp.exe", executable),
+              "C:/Saved Tools/yt-dlp.exe");
+    // Without one, the shipped copy beats a possibly stale PATH install.
+    EXPECT_EQ(video_set_workflow::select_ytdlp_executable(
+                  "C:/Program Files/yt-dlp.exe",
+                  {"C:/App/tools/yt-dlp.exe"}, {}, executable),
+              "C:/App/tools/yt-dlp.exe");
+    // A saved selection that no longer exists falls through.
+    EXPECT_EQ(video_set_workflow::select_ytdlp_executable(
+                  "C:/Program Files/yt-dlp.exe",
+                  {"C:/App/tools/yt-dlp.exe"},
+                  "C:/Deleted/yt-dlp.exe", executable),
+              "C:/App/tools/yt-dlp.exe");
+    // PATH is the last resort (developer builds ship no copy).
+    EXPECT_EQ(video_set_workflow::select_ytdlp_executable(
+                  "C:/Program Files/yt-dlp.exe",
+                  {"C:/Missing/yt-dlp.exe"}, {}, executable),
               "C:/Program Files/yt-dlp.exe");
     EXPECT_EQ(video_set_workflow::select_ytdlp_executable(
-                  {}, {"C:/Missing/yt-dlp.exe"},
-                  "C:/Saved Tools/yt-dlp.exe", executable),
-              "C:/Saved Tools/yt-dlp.exe");
+                  {}, {"C:/Missing/yt-dlp.exe"}, {}, executable),
+              "");
 }
 
 TEST(VideoSetWorkflow, YtDlpProgressParsingIsOptionalAndNonFatal) {

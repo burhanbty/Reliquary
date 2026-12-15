@@ -1100,6 +1100,10 @@ processes, so the GUI remains responsive and established resume/atomic-output
 behavior is preserved. After upload, the Assistant can invoke a selected or
 detected `yt-dlp` executable directly with a separate argument list; it does
 not build a shell command and does not depend on PowerShell ExecutionPolicy.
+It uses the executable the user selected, then the copy shipped next to
+Reliquary, and only then one found on `PATH`, so an old winget or pip install
+cannot shadow the reviewed copy (old yt-dlp releases stop working when
+YouTube changes; 2026.07.04 gets HTTP 403 after the first ~80 MB of a part).
 It asks for H.264 first (`bv*[height=1080][vcodec^=avc1]`), then any
 non-AV1 1080p stream, then lower heights, with AV1 only as a last resort;
 downloads into the set's `returned/` folder; and automatically scans

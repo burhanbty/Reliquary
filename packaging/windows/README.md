@@ -2,7 +2,7 @@
 
 The local Reliquary 1.5.2 pipeline is `package.ps1`. It uses the approved `assets/windows/reliquary.ico`, canonical CMake version, matching installed vcpkg triplet, and Inno Setup 6. Nothing is downloaded or installed automatically. It never pushes, tags, commits, or publishes a release.
 
-Run from the repository root in an x64 MSVC developer PowerShell. Supply `-TripletDir`, `-RedistDir` (the x64 directory containing Microsoft.VC143.CRT/OpenMP), `-YtDlp` (the reviewed 2026.07.04 executable), and `-Toolchain`. `-Iscc` and `-Python` can select existing tools. Use new `-BuildDir` and `-TestBuildDir` paths for clean builds; existing directories are rejected. Dependency installation is disabled.
+Run from the repository root in an x64 MSVC developer PowerShell. Supply `-TripletDir`, `-RedistDir` (the x64 directory containing Microsoft.VC143.CRT/OpenMP), `-YtDlp` (the reviewed 2026.12.12 executable), and `-Toolchain`. `-Iscc` and `-Python` can select existing tools. Use new `-BuildDir` and `-TestBuildDir` paths for clean builds; existing directories are rejected. Dependency installation is disabled.
 
 The pipeline builds and runs the full CTest suite with hooks enabled, then builds the public application with `BUILD_TESTS=OFF`. It requires a passing full run, allowing the two recovery alias cases that skip when the current Windows user cannot create symbolic links. `-UseValidatedBuilds` uses completed clean builds. The source digest and test-log hash must match `release/validation/test-source-stamp.json`.
 

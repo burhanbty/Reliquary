@@ -33,7 +33,7 @@ if(-not $Iscc){
 if(-not $Iscc -or -not (Test-Path -LiteralPath $Iscc)){throw 'BLOCKED: Inno Setup 6 missing; no automatic installation'}
 $innoHelp=& $Iscc /? 2>&1
 if(($innoHelp -join "`n") -notmatch 'Inno Setup 6'){throw 'ISCC is not Inno Setup 6'}
-if((Get-FileHash -LiteralPath $YtDlp).Hash -ne '52FE3C26DCF71FBDC85B528589020BB0B8E383155CFA81B64DD447BBE35E24B8'){throw 'Unreviewed yt-dlp binary'}
+if((Get-FileHash -LiteralPath $YtDlp).Hash -ne '4ECF269CF8D492DF9A1E5C8B52658A2B531BB18CB7739045229707FA3D8C76B6'){throw 'Unreviewed yt-dlp binary'}
 $validation=Join-Path $repo 'release/validation'
 New-Item -ItemType Directory -Path $validation -Force | Out-Null
 $innoHelp | Set-Content "$validation/iscc-help.txt"

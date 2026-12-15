@@ -22,8 +22,8 @@ if(-not $Iscc -or -not (Test-Path -LiteralPath $Iscc)){$blockers.Add('Inno Setup
  if(($help -join "`n") -notmatch 'Inno Setup 6'){$blockers.Add('ISCC is not Inno Setup 6')}
 }
 if(-not $TripletDir -or -not (Test-Path -LiteralPath "$TripletDir/tools/Qt6/bin/windeployqt.exe")){$blockers.Add('Matching windeployqt missing')}
-if(-not $YtDlp -or -not (Test-Path -LiteralPath $YtDlp)){$blockers.Add('Required pinned yt-dlp binary missing')}elseif((Get-FileHash -LiteralPath $YtDlp).Hash -ne '52FE3C26DCF71FBDC85B528589020BB0B8E383155CFA81B64DD447BBE35E24B8'){$blockers.Add('yt-dlp does not match reviewed 2026.07.04 bundle')}
-foreach($file in @('LICENSE.txt','packaging/windows/licenses/yt-dlp-THIRD_PARTY_LICENSES.txt','packaging/windows/licenses/python310-LICENSE.txt','packaging/windows/licenses/MSVC-REDIST.txt')){if(-not (Test-Path -LiteralPath "$repo/$file")){$blockers.Add("Missing notice: $file")}}
+if(-not $YtDlp -or -not (Test-Path -LiteralPath $YtDlp)){$blockers.Add('Required pinned yt-dlp binary missing')}elseif((Get-FileHash -LiteralPath $YtDlp).Hash -ne '4ECF269CF8D492DF9A1E5C8B52658A2B531BB18CB7739045229707FA3D8C76B6'){$blockers.Add('yt-dlp does not match reviewed 2026.12.12 bundle')}
+foreach($file in @('LICENSE.txt','packaging/windows/licenses/yt-dlp-THIRD_PARTY_LICENSES.txt','packaging/windows/licenses/Python-3.14.11-LICENSE.txt','packaging/windows/licenses/MSVC-REDIST.txt')){if(-not (Test-Path -LiteralPath "$repo/$file")){$blockers.Add("Missing notice: $file")}}
 Write-Output "Version=$version HEAD=$head ISCC=$Iscc Icon=$IconFile"
 if($blockers.Count){$blockers | ForEach-Object {Write-Output "BLOCKED: $_"};exit 1}
 Write-Output 'Inputs found. package.ps1 still requires source-matched tests, runtime/license audit and install/uninstall validation. Source is committed only after validation.'

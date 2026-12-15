@@ -1091,13 +1091,13 @@ std::string select_ytdlp_executable(
     std::vector<std::string> tool_candidates,
     std::string saved_candidate,
     const std::function<bool(std::string_view)> &is_executable) {
-    if (!path_candidate.empty() && is_executable(path_candidate))
-        return path_candidate;
+    if (!saved_candidate.empty() && is_executable(saved_candidate))
+        return saved_candidate;
     for (auto &candidate : tool_candidates)
         if (!candidate.empty() && is_executable(candidate))
             return candidate;
-    if (!saved_candidate.empty() && is_executable(saved_candidate))
-        return saved_candidate;
+    if (!path_candidate.empty() && is_executable(path_candidate))
+        return path_candidate;
     return {};
 }
 
