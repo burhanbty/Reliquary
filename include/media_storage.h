@@ -76,6 +76,10 @@ typedef enum {
     /* The video uses a codec this build cannot decode (for example AV1
      * without a software AV1 decoder); ms_last_error_detail() names it. */
     MS_ERR_UNSUPPORTED_CODEC = 12,
+    /* The progress callback returned non-zero. Existing outputs are left
+     * untouched and no partial output remains. Before 1.5.3 a cancellation
+     * was reported as MS_ERR_ENCODE_FAILED / MS_ERR_DECODE_FAILED. */
+    MS_ERR_CANCELLED = 13,
 } ms_status_t;
 
 typedef enum {

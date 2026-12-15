@@ -185,7 +185,8 @@ FastLocalStatistics encode_fast_local(
             for (uint64_t index = 0; index < total_frames; ++index) {
                 if (progress &&
                     progress(index, total_frames, progress_user) != 0) {
-                    throw std::runtime_error(
+                    throw FastLocalError(
+                        FastLocalErrorCode::Cancelled,
                         "Fast Local encoding was cancelled");
                 }
                 const std::size_t plain_length =
@@ -350,7 +351,7 @@ FastLocalStatistics decode_fast_local(
                 progress(index, file_header.total_frames,
                          progress_user) != 0) {
                 throw FastLocalError(
-                    FastLocalErrorCode::Io,
+                    FastLocalErrorCode::Cancelled,
                     "Fast Local decoding was cancelled");
             }
 
@@ -443,11 +444,14 @@ FastLocalStatistics decode_fast_local(
         {
             ScopedTimer timer(
                 profiler, PerformanceStage::OutputWrite);
-            if ((progress && progress(file_header.total_frames,
-                    file_header.total_frames, progress_user) != 0) ||
-                output_conflicts_with_input(video_path, output_path)) {
+            if (progress && progress(file_header.total_frames,
+                    file_header.total_frames, progress_user) != 0) {
+                throw FastLocalError(FastLocalErrorCode::Cancelled,
+                                     "Fast Local publication was cancelled");
+            }
+            if (output_conflicts_with_input(video_path, output_path)) {
                 throw FastLocalError(FastLocalErrorCode::Io,
-                                     "Fast Local publication was cancelled or aliases its source");
+                                     "Fast Local output aliases its source");
             }
             safe_output.commit();
         }

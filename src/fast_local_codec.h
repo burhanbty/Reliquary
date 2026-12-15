@@ -18,6 +18,7 @@ enum class FastLocalErrorCode {
     Incomplete,
     Crypto,
     Io,
+    Cancelled,
 };
 
 class FastLocalError final : public std::runtime_error {

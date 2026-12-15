@@ -473,5 +473,6 @@ TEST(API, EncodeProgressCancellation) {
         return 1;
     };
 
-    EXPECT_EQ(ms_encode(&enc_opts, nullptr), MS_ERR_ENCODE_FAILED);
+    EXPECT_EQ(ms_encode(&enc_opts, nullptr), MS_ERR_CANCELLED);
+    EXPECT_STREQ(ms_status_string(MS_ERR_CANCELLED), "cancelled");
 }

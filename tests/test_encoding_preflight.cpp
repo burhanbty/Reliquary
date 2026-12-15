@@ -659,7 +659,7 @@ TEST(EncodingPreflight, FailedEncodePreservesExistingOutputAndCleansPartial) {
     };
 
     EXPECT_EQ(
-        ms_encode(&options, nullptr), MS_ERR_ENCODE_FAILED);
+        ms_encode(&options, nullptr), MS_ERR_CANCELLED);
     EXPECT_EQ(files.read_output(), "do-not-touch");
     EXPECT_EQ(partial_file_count(files), 0u);
 }

@@ -385,7 +385,7 @@ TEST_P(RecoveryCancellation, PreservesTargetAndSource) {
                 written_partial_exists |= fs::file_size(entry.path()) > 0;
         s.cancelled = !s.late || written_partial_exists;
         return s.cancelled ? 1 : 0;
-    }, &state), profile % 3 == 2 ? MS_ERR_IO : MS_ERR_DECODE_FAILED);
+    }, &state), MS_ERR_CANCELLED);
     EXPECT_TRUE(state.cancelled);
     if (existing) EXPECT_EQ(digest(output), target_before);
     else EXPECT_FALSE(fs::exists(output));

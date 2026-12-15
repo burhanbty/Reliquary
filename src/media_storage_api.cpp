@@ -689,6 +689,10 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
                 result, *preflight, statistics.output_bytes,
                 preflight_duration_seconds);
             return MS_OK;
+        } catch (const FastLocalError &error) {
+            set_error_detail(error.what());
+            return error.code() == FastLocalErrorCode::Cancelled
+                ? MS_ERR_CANCELLED : MS_ERR_ENCODE_FAILED;
         } catch (const std::invalid_argument &error) {
             set_error_detail(error.what());
             return MS_ERR_INVALID_ARGS;
@@ -815,7 +819,7 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
                                           options->progress_user) != 0) {
                         if (pending.valid()) pending.wait();
                         if (encrypt) secure_zero(std::span<std::byte>(key));
-                        return MS_ERR_ENCODE_FAILED;
+                        return MS_ERR_CANCELLED;
                     }
                 }
 
@@ -943,6 +947,8 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
             switch (error.code()) {
                 case FastLocalErrorCode::Crypto:
                     return MS_ERR_CRYPTO;
+                case FastLocalErrorCode::Cancelled:
+                    return MS_ERR_CANCELLED;
                 case FastLocalErrorCode::Incomplete:
                     return MS_ERR_INCOMPLETE;
                 case FastLocalErrorCode::UnsupportedVersion:
@@ -982,7 +988,7 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
             if (options->progress) {
                 const auto cur = static_cast<uint64_t>(video_decoder.frames_read());
                 if (const uint64_t tot = total >= 0 ? static_cast<uint64_t>(total) : 0; options->progress(cur, tot, options->progress_user) != 0) {
-                    return MS_ERR_DECODE_FAILED;
+                    return MS_ERR_CANCELLED;
                 }
             }
 
@@ -1065,15 +1071,23 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
     }
 
     uint64_t output_size = 0;
+    bool cancelled_before_publish = false;
     if (!decoder.write_assembled_file(
             output_path, expected_chunks, &profiler, [&] {
                 // Honour cancellation after decryption/writes as well, and
                 // recheck identity immediately before publishing.
                 const auto frames = static_cast<uint64_t>(total_frames_read);
                 if (options->progress && options->progress(
-                        frames, frames, options->progress_user) != 0) return false;
+                        frames, frames, options->progress_user) != 0) {
+                    cancelled_before_publish = true;
+                    return false;
+                }
                 return !output_conflicts_with_input(input_path, output_path);
             }, &output_size)) {
+        if (cancelled_before_publish) {
+            if (decoder.is_encrypted()) decoder.clear_decrypt_key();
+            return MS_ERR_CANCELLED;
+        }
         set_error_detail(
             decoder.is_encrypted()
                 ? "could not decrypt (check the password) or write the "
@@ -1241,7 +1255,7 @@ ms_status_t ms_stream_encode(const ms_stream_encode_options_t *options, ms_resul
                                       options->progress_user) != 0) {
                     if (pending.valid()) pending.wait();
                     if (encrypt) secure_zero(std::span<std::byte>(key));
-                    return MS_ERR_ENCODE_FAILED;
+                    return MS_ERR_CANCELLED;
                 }
             }
 
@@ -1332,7 +1346,7 @@ ms_status_t ms_stream_decode(const ms_stream_decode_options_t *options, ms_resul
             if (options->progress) {
                 const auto cur = static_cast<uint64_t>(vdec->frames_read());
                 if (const uint64_t tot = total >= 0 ? static_cast<uint64_t>(total) : 0; options->progress(cur, tot, options->progress_user) != 0) {
-                    return MS_ERR_DECODE_FAILED;
+                    return MS_ERR_CANCELLED;
                 }
             }
 
@@ -1415,14 +1429,16 @@ ms_status_t ms_stream_decode(const ms_stream_decode_options_t *options, ms_resul
     }
 
     uint64_t output_size = 0;
+    bool cancelled_before_publish = false;
     if (!decoder.write_assembled_file(
             output_path, expected_chunks, &profiler, [&] {
                 const auto frames = static_cast<uint64_t>(total_frames_read);
-                return !options->progress || options->progress(
-                    frames, frames, options->progress_user) == 0;
+                cancelled_before_publish = options->progress && options->progress(
+                    frames, frames, options->progress_user) != 0;
+                return !cancelled_before_publish;
             }, &output_size)) {
         if (decoder.is_encrypted()) decoder.clear_decrypt_key();
-        return MS_ERR_DECODE_FAILED;
+        return cancelled_before_publish ? MS_ERR_CANCELLED : MS_ERR_DECODE_FAILED;
     }
 
     if (decoder.is_encrypted()) decoder.clear_decrypt_key();
@@ -1451,6 +1467,7 @@ const char *ms_status_string(const ms_status_t status) {
         case MS_ERR_UNSUPPORTED_FORMAT: return "unsupported video format";
         case MS_ERR_CORRUPT: return "corrupted Fast Local data";
         case MS_ERR_UNSUPPORTED_CODEC: return "unsupported video codec";
+        case MS_ERR_CANCELLED: return "cancelled";
         default:                 return "unknown error";
     }
 }
