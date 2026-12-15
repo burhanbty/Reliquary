@@ -109,7 +109,11 @@ void VideoDecoder::init_decoder(const std::string &input_path) {
     }
 
     codec_ctx_->thread_count = 0;
-    codec_ctx_->thread_type = FF_THREAD_SLICE;
+    // Frame threading is what parallelises YouTube's H.264 downloads: they
+    // usually carry one slice per frame, so slice threading alone leaves the
+    // decoder on a single core. Output frames and their order are unchanged;
+    // the extra pipeline delay is drained at end of stream.
+    codec_ctx_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
 
     {
         ScopedTimer timer(profiler_, PerformanceStage::FrameDecode);
@@ -241,6 +245,56 @@ void VideoDecoder::extract_data_into(std::vector<std::byte> &dest,
         }
     } else {
         constexpr double pi = 3.14159265358979323846;
+        // The first horizontal DCT basis depends only on the column. It used
+        // to be recomputed for every pixel (16 cos() calls per 4x4 block,
+        // about two million per 1080p frame). The table holds the exact same
+        // values. Summing columns first only changes floating-point rounding,
+        // which can flip a bit solely for blocks whose projection is zero up
+        // to ~1e-13 -- blocks the per-pixel sum also decided by rounding noise.
+        std::array<double, 8> basis{};
+        if (block_size <= 0 || block_size > static_cast<int>(basis.size()))
+            throw std::invalid_argument("unsupported block size");
+        for (int x = 0; x < block_size; ++x)
+            basis[static_cast<std::size_t>(x)] =
+                std::cos((2.0 * x + 1.0) * pi / (2.0 * block_size));
+        if (block_size == 4 && blocks_per_row % 8 == 0) {
+            // High Capacity fast path: the 8 blocks of one output byte share
+            // a block row, so there is one division per byte, and the 4x4
+            // column sums and projection are fully unrolled. Same arithmetic
+            // as the generic loop below. It deliberately runs on the calling
+            // thread: one 1080p frame takes well under a millisecond here,
+            // while an OpenMP team competing with FFmpeg's frame threads made
+            // the same work several times slower in measurements.
+            const double b0 = basis[0], b1 = basis[1], b2 = basis[2], b3 = basis[3];
+            const int bytes_per_row = blocks_per_row / 8;
+            for (int byte_idx = 0; byte_idx < total_bytes; ++byte_idx) {
+                const int block_row = byte_idx / bytes_per_row;
+                const int first_col = (byte_idx % bytes_per_row) * 8;
+                const uint8_t *r0 = src_base +
+                    static_cast<std::ptrdiff_t>(block_row) * 4 * src_stride +
+                    first_col * 4;
+                const uint8_t *r1 = r0 + src_stride;
+                const uint8_t *r2 = r1 + src_stride;
+                const uint8_t *r3 = r2 + src_stride;
+                uint8_t current_byte = 0;
+                for (int sub = 0; sub < 8; ++sub) {
+                    const int x = sub * 4;
+                    const int c0 = r0[x] + r1[x] + r2[x] + r3[x];
+                    const int c1 = r0[x + 1] + r1[x + 1] + r2[x + 1] + r3[x + 1];
+                    const int c2 = r0[x + 2] + r1[x + 2] + r2[x + 2] + r3[x + 2];
+                    const int c3 = r0[x + 3] + r1[x + 3] + r2[x + 3] + r3[x + 3];
+                    double projection = 0.0;
+                    projection += c0 * b0;
+                    projection += c1 * b1;
+                    projection += c2 * b2;
+                    projection += c3 * b3;
+                    current_byte = static_cast<uint8_t>(
+                        (current_byte << 1) | (projection > 0.0 ? 1 : 0));
+                }
+                out[byte_idx] = current_byte;
+            }
+            return;
+        }
 #pragma omp parallel for schedule(static)
         for (int byte_idx = 0; byte_idx < total_bytes; ++byte_idx) {
             uint8_t current_byte = 0;
@@ -250,15 +304,19 @@ void VideoDecoder::extract_data_into(std::vector<std::byte> &dest,
                 const int block_col = block_idx % blocks_per_row;
                 const int base_x = block_col * block_size;
                 const int base_y = block_row * block_size;
-                double projection = 0.0;
+                // The basis is constant down each column, so sum the column
+                // first (exact integers) and weight each sum once.
+                std::array<int, 8> column{};
                 for (int y = 0; y < block_size; ++y) {
                     const uint8_t *row = src_base +
                         (base_y + y) * src_stride + base_x;
-                    for (int x = 0; x < block_size; ++x) {
-                        projection += row[x] * std::cos(
-                            (2.0 * x + 1.0) * pi /
-                            (2.0 * block_size));
-                    }
+                    for (int x = 0; x < block_size; ++x)
+                        column[static_cast<std::size_t>(x)] += row[x];
+                }
+                double projection = 0.0;
+                for (int x = 0; x < block_size; ++x) {
+                    projection += column[static_cast<std::size_t>(x)] *
+                        basis[static_cast<std::size_t>(x)];
                 }
                 current_byte = static_cast<uint8_t>(
                     (current_byte << 1) |
