@@ -1,4 +1,5 @@
 #include "video_set_cli.h"
+#include "platform_strings.h"
 #include "password_input.h"
 
 #include "media_storage.h"
@@ -484,7 +485,7 @@ std::filesystem::path staging_path_for(const std::filesystem::path &output_root,
     std::string base = sanitize_filename(plan.original_filename);
     if (const auto dot = base.find_last_of('.'); dot != std::string::npos)
         base.resize(dot);
-    return output_root / std::filesystem::u8path(
+    return output_root / path_from_utf8(
         "." + base + "_" + plan.original_file_sha256.hexValue().substr(0, 8) + ".vsx-staging");
 }
 
@@ -493,7 +494,7 @@ std::filesystem::path final_path_for(const std::filesystem::path &output_root,
     std::string base = sanitize_filename(plan.original_filename);
     if (const auto dot = base.find_last_of('.'); dot != std::string::npos)
         base.resize(dot);
-    return output_root / std::filesystem::u8path(
+    return output_root / path_from_utf8(
         base + "_" + id_hex(plan.set_id).substr(0, 8));
 }
 
@@ -836,7 +837,7 @@ int do_encode(const Options &options) {
         throw std::runtime_error("output exists; use --overwrite");
     // Preflight every part before modifying even the manifest or backup.
     for (const auto &part : plan.parts) {
-        const auto video = staging / "videos" / std::filesystem::u8path(part.expected_video_filename);
+        const auto video = staging / "videos" / path_from_utf8(part.expected_video_filename);
         if (std::filesystem::exists(video) && !options.overwrite &&
             !(options.resume && completed_encode_part(video, part)))
             throw std::runtime_error("video output exists; use --overwrite");
@@ -860,7 +861,7 @@ int do_encode(const Options &options) {
             // Manifest from an older version: verify one completed part
             // directly before trusting the given password for the rest.
             for (const auto &part : plan.parts) {
-                const auto video = staging / "videos" / std::filesystem::u8path(part.expected_video_filename);
+                const auto video = staging / "videos" / path_from_utf8(part.expected_video_filename);
                 if (!completed_encode_part(video, part)) continue;
                 std::filesystem::create_directories(staging / "recovery");
                 const auto probe = staging / "recovery" / "resume-password-check.payload";
@@ -896,7 +897,7 @@ int do_encode(const Options &options) {
     for (std::size_t index = 0; index < plan.parts.size(); ++index) {
         auto &part = plan.parts[index];
         const auto video = staging / "videos" /
-            std::filesystem::u8path(part.expected_video_filename);
+            path_from_utf8(part.expected_video_filename);
         check_encode_tree(staging);
         if (options.resume && completed_encode_part(video, part)) {
             std::cout << "Resume: verified part " << index + 1 << " already complete\n";
@@ -1059,7 +1060,7 @@ int do_status(const Options &options) {
     const auto root = std::filesystem::path(options.manifest).parent_path();
     for (const auto &p : plan.parts) {
         const auto video = root / "videos" /
-            std::filesystem::u8path(p.expected_video_filename);
+            path_from_utf8(p.expected_video_filename);
         if (!std::filesystem::exists(video)) missing.push_back(p.part_index);
     }
     std::cout << "Set ID: " << id_hex(plan.set_id) << "\nSource: " << plan.original_filename
@@ -1323,7 +1324,7 @@ int do_recover(const Options &options) {
         }
         const std::string final_name = sanitize_filename(options.output_name.empty() ?
             plan.original_filename : options.output_name);
-        const auto final = output / std::filesystem::u8path(final_name);
+        const auto final = output / path_from_utf8(final_name);
         const auto recovery_dir = report_root / "recovery";
         std::filesystem::create_directories(recovery_dir);
         const auto partial = recovery_dir / (final_name + ".vsx.partial");

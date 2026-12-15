@@ -63,9 +63,20 @@ void StreamEncoder::init_audio_encoder() {
         throw std::runtime_error("Failed to allocate audio codec context");
     }
 
-    audio_codec_ctx_->sample_fmt = acodec->sample_fmts
-                                       ? acodec->sample_fmts[0]
-                                       : AV_SAMPLE_FMT_FLTP;
+    // AVCodec::sample_fmts is deprecated in FFmpeg 7.1+ and will be removed;
+    // ask the codec for its supported formats instead.
+    AVSampleFormat sample_format = AV_SAMPLE_FMT_FLTP;
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+    const void *formats = nullptr;
+    int format_count = 0;
+    if (avcodec_get_supported_config(nullptr, acodec, AV_CODEC_CONFIG_SAMPLE_FORMAT,
+                                     0, &formats, &format_count) >= 0 &&
+        formats && format_count > 0)
+        sample_format = static_cast<const AVSampleFormat *>(formats)[0];
+#else
+    if (acodec->sample_fmts) sample_format = acodec->sample_fmts[0];
+#endif
+    audio_codec_ctx_->sample_fmt = sample_format;
     audio_codec_ctx_->sample_rate = 44100;
     audio_codec_ctx_->bit_rate = 128000;
 #if LIBAVUTIL_VERSION_MAJOR >= 57

@@ -1,4 +1,5 @@
 #include "instant_recovery.h"
+#include "platform_strings.h"
 
 #include "safe_output.h"
 
@@ -138,13 +139,12 @@ std::string make_job_id() {
 }
 
 std::filesystem::path default_jobs_root() {
-    if (const char *overrideRoot = std::getenv(
-            "VIDSTOREX_RECOVERY_JOBS_ROOT");
-        overrideRoot && *overrideRoot)
-        return std::filesystem::u8path(overrideRoot);
+    if (const auto overrideRoot = environment_value("VIDSTOREX_RECOVERY_JOBS_ROOT");
+        overrideRoot && !overrideRoot->empty())
+        return path_from_utf8(*overrideRoot);
 #ifdef _WIN32
-    if (const char *local = std::getenv("LOCALAPPDATA"); local && *local)
-        return std::filesystem::u8path(local) / "VidStoreX" / "RecoveryJobs";
+    if (const auto local = environment_value("LOCALAPPDATA"); local && !local->empty())
+        return path_from_utf8(*local) / "VidStoreX" / "RecoveryJobs";
 #endif
     return std::filesystem::temp_directory_path() / "VidStoreX" /
            "RecoveryJobs";

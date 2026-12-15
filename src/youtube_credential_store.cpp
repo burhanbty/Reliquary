@@ -1,4 +1,5 @@
 #include "youtube_auth.h"
+#include "platform_strings.h"
 
 #include "safe_output.h"
 
@@ -94,14 +95,14 @@ std::unique_ptr<CredentialStore> make_platform_credential_store(
     std::filesystem::path fallback_directory) {
     if (fallback_directory.empty()) {
 #ifdef VIDSTOREX_ENABLE_TEST_HOOKS
-        if (const char *testRoot = std::getenv("VIDSTOREX_CREDENTIALS_ROOT");
-            testRoot && *testRoot)
-            fallback_directory = std::filesystem::u8path(testRoot);
+        if (const auto testRoot = environment_value("VIDSTOREX_CREDENTIALS_ROOT");
+            testRoot && !testRoot->empty())
+            fallback_directory = path_from_utf8(*testRoot);
 #endif
 #ifdef _WIN32
         if (fallback_directory.empty()) {
-            if (const char *local = std::getenv("LOCALAPPDATA"); local && *local)
-                fallback_directory = std::filesystem::u8path(local) /
+            if (const auto local = environment_value("LOCALAPPDATA"); local && !local->empty())
+                fallback_directory = path_from_utf8(*local) /
                     "VidStoreX" / "Credentials";
         }
 #endif

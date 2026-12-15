@@ -1,4 +1,5 @@
 #include "safe_output.h"
+#include "platform_strings.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -62,8 +63,8 @@ void flush_to_disk(const std::filesystem::path &path) {
 
 bool fail_recovery_io(const std::string_view stage) {
 #if defined(VIDSTOREX_ENABLE_TEST_HOOKS)
-    const char *value = std::getenv("VIDSTOREX_TEST_RECOVERY_IO_FAILURE");
-    return value && stage == value;
+    const auto value = environment_value("VIDSTOREX_TEST_RECOVERY_IO_FAILURE");
+    return value && stage == *value;
 #else
     return false;
 #endif

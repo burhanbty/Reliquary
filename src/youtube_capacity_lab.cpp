@@ -1076,9 +1076,9 @@ CapacityMetrics compute_capacity(
                     "packet memory estimate");
     result.raw_capacity_gain =
         static_cast<double>(result.geometry.raw_bits_per_frame) /
-        baseline_geometry.raw_bits_per_frame;
+        static_cast<double>(baseline_geometry.raw_bits_per_frame);
     const double baseline_useful =
-        baseline_geometry.source_payload_bytes_per_frame;
+        static_cast<double>(baseline_geometry.source_payload_bytes_per_frame);
     result.useful_payload_gain =
         baseline_useful == 0 ? 0.0 :
         result.source_payload_bytes_per_frame / baseline_useful;

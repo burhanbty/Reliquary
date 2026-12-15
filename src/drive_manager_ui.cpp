@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #include "drive_manager_ui.h"
+#include "platform_strings.h"
 #include "app_branding.h"
 #include "brand_intro.h"
 #include "instant_recovery.h"
@@ -5529,7 +5530,7 @@ void DriveManagerUI::setupVideoSetAssistant(
         }
         try {
             const auto root = instant_recovery::default_jobs_root() /
-                std::filesystem::u8path(instant_recovery::make_job_id());
+                path_from_utf8(instant_recovery::make_job_id());
             instant_recovery::initialize_job_directories(root);
             instant_recovery::JobState state;
             state.job_id = root.filename().string();
@@ -7321,7 +7322,7 @@ void DriveManagerUI::startYouTubeSync() {
                 remote.part_id = video_set::id_hex(part.part_id);
                 remote.video_path = (std::filesystem::path(
                     videoSetCurrentSetRoot.toStdWString()) / "videos" /
-                    std::filesystem::u8path(part.expected_video_filename)).string();
+                    path_from_utf8(part.expected_video_filename)).string();
                 remote.requested_privacy =
                     youtubeRuntimeSyncState.requested_privacy;
                 remote.actual_privacy = remote.requested_privacy;

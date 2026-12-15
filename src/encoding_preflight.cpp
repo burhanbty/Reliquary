@@ -4,6 +4,7 @@
  */
 
 #include "encoding_preflight.h"
+#include "platform_strings.h"
 
 #include "chunker.h"
 #include "configuration.h"
@@ -678,19 +679,18 @@ namespace {
             const auto query_path = existing_space_query_path(
                 output_path, result.output_parent_exists);
 #if defined(VIDSTOREX_ENABLE_TEST_HOOKS)
-            if (const char *unknown =
-                    std::getenv("VIDSTOREX_TEST_DISK_UNKNOWN");
-                unknown && std::string_view(unknown) == "1") {
+            if (const auto unknown =
+                    environment_value("VIDSTOREX_TEST_DISK_UNKNOWN");
+                unknown && *unknown == "1") {
                 result.warning =
                     "available disk space could not be determined "
                     "(test override)";
                 return result;
             }
-            if (const char *available =
-                    std::getenv(
-                        "VIDSTOREX_TEST_AVAILABLE_DISK_BYTES");
-                available && available[0] != '\0') {
-                const std::string value(available);
+            if (const auto available =
+                    environment_value("VIDSTOREX_TEST_AVAILABLE_DISK_BYTES");
+                available && !available->empty()) {
+                const std::string &value = *available;
                 std::size_t parsed = 0;
                 const unsigned long long bytes =
                     std::stoull(value, &parsed, 10);
