@@ -23,6 +23,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(BUILD_TESTS "Build test suite" OFF)
 option(MEDIA_STORAGE_STATIC_BINARIES "Build fully static executables" OFF)
 option(BUILD_GUI "Build the Qt GUI executable" ON)
+# Off for distributed builds: /arch:AVX2 (or -march=native) lets the compiler
+# emit instructions that low-end CPUs still sold today (Celeron/Pentium
+# Silver such as N4020 or N5100) do not have, so the app would crash with an
+# illegal instruction. FFmpeg, x264, libsodium and Wirehair already choose
+# SIMD at run time, and measured encode/decode times did not change without
+# it. Turn it on only for a build that stays on the machine that built it.
+option(RELIQUARY_NATIVE_CPU_OPTIMIZATIONS
+        "Compile for this machine's CPU (AVX2 on MSVC x86, -march=native elsewhere)" OFF)
 
 # Source files are UTF-8 (BOM-less) and contain literals such as "—" and "→".
 # Without /utf-8, MSVC reads them in the build machine's ANSI code page, so
@@ -190,7 +198,8 @@ if (BUILD_GUI)
 endif ()
 if (MSVC)
     set(_msvc_arch_flags "")
-    if (CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86|x86|i[36]86")
+    if (RELIQUARY_NATIVE_CPU_OPTIMIZATIONS AND
+            CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86|x86|i[36]86")
         set(_msvc_arch_flags "/arch:AVX2")
     endif ()
     target_compile_options(media_storage_core PRIVATE
@@ -204,12 +213,16 @@ if (MSVC)
         )
     endif ()
 else ()
-    target_compile_options(media_storage_core PRIVATE -march=native)
+    if (RELIQUARY_NATIVE_CPU_OPTIMIZATIONS)
+        target_compile_options(media_storage_core PRIVATE -march=native)
+    endif ()
     if (BUILD_GUI)
         if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|i386")
             target_compile_options(media_storage_gui PRIVATE -O2 -mssse3)
-        else ()
+        elseif (RELIQUARY_NATIVE_CPU_OPTIMIZATIONS)
             target_compile_options(media_storage_gui PRIVATE -O2 -march=native)
+        else ()
+            target_compile_options(media_storage_gui PRIVATE -O2)
         endif ()
     endif ()
 endif ()
