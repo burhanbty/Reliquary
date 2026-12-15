@@ -231,7 +231,9 @@ typedef struct {
  * callers needing confirmation must obtain it before calling. An output that
  * aliases the input video (including links) is rejected with MS_ERR_INVALID_ARGS.
  * Legacy videos verify packet checksums and, when encrypted, authentication;
- * they do not contain an original-file SHA-256 digest.
+ * they do not contain an original-file SHA-256 digest. A missing or wrong
+ * password (or damaged ciphertext, which AEAD cannot tell apart) returns
+ * MS_ERR_CRYPTO before any output is written, for every format.
  */
 typedef struct {
     const char *input_path;

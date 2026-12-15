@@ -127,7 +127,7 @@ TEST_F(RecoveryOutputSafety, WrongPasswordPreservesExistingTarget) {
     encode(true);
     put(output, sentinel);
     const auto before = digest(output), source_before = digest(video);
-    EXPECT_EQ(decode(output, "wrong-password"), MS_ERR_DECODE_FAILED);
+    EXPECT_EQ(decode(output, "wrong-password"), MS_ERR_CRYPTO);
     EXPECT_EQ(digest(output), before);
     EXPECT_EQ(digest(video), source_before);
     no_partials();
@@ -149,7 +149,7 @@ TEST_F(RecoveryOutputSafety, SamePathRejectedBeforeProgressAndPreservesVideo) {
 TEST_F(RecoveryOutputSafety, WrongPasswordDoesNotCreateNewTarget) {
     encode(true);
     const auto before = digest(video);
-    EXPECT_EQ(decode(output, "wrong-password"), MS_ERR_DECODE_FAILED);
+    EXPECT_EQ(decode(output, "wrong-password"), MS_ERR_CRYPTO);
     EXPECT_FALSE(fs::exists(output));
     EXPECT_EQ(digest(video), before);
     no_partials();
@@ -426,7 +426,7 @@ TEST_P(RecoveryCorruption, FailurePreservesTargetAndSource) {
     const auto result = decode(output, password);
     EXPECT_NE(result, MS_OK);
     if (missing) EXPECT_EQ(result, MS_ERR_INCOMPLETE);
-    if (kind == "authentication") EXPECT_EQ(result, MS_ERR_DECODE_FAILED);
+    if (kind == "authentication") EXPECT_EQ(result, MS_ERR_CRYPTO);
     if (existing) EXPECT_EQ(digest(output), target_before);
     else EXPECT_FALSE(fs::exists(output));
     EXPECT_EQ(digest(video), source_before);

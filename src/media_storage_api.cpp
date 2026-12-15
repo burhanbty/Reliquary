@@ -1040,6 +1040,25 @@ ms_status_t ms_decode(const ms_decode_options_t *options, ms_result_t *result) t
                 reinterpret_cast<const std::byte *>(options->password),
                 options->password_len);
             auto key = derive_key(pw, *decoder.file_id());
+            // Authenticate the first chunk before writing anything, so a
+            // wrong password is reported as MS_ERR_CRYPTO (as Fast Local
+            // does) instead of a generic decode/write failure. AEAD cannot
+            // tell a wrong password from damaged ciphertext; both land here.
+            bool key_accepted = true;
+            if (const auto first = decoder.get_chunk_data(0)) {
+                try {
+                    auto plain = decrypt_chunk(*first, key, *decoder.file_id(), 0);
+                    secure_zero(std::span<std::byte>(plain));
+                } catch (...) {
+                    key_accepted = false;
+                }
+            }
+            if (!key_accepted) {
+                secure_zero(std::span<std::byte>(key));
+                set_error_detail(
+                    "wrong password, or the encrypted data is damaged");
+                return MS_ERR_CRYPTO;
+            }
             decoder.set_decrypt_key(key);
             secure_zero(std::span<std::byte>(key));
         }
@@ -1371,6 +1390,25 @@ ms_status_t ms_stream_decode(const ms_stream_decode_options_t *options, ms_resul
                 reinterpret_cast<const std::byte *>(options->password),
                 options->password_len);
             auto key = derive_key(pw, *decoder.file_id());
+            // Authenticate the first chunk before writing anything, so a
+            // wrong password is reported as MS_ERR_CRYPTO (as Fast Local
+            // does) instead of a generic decode/write failure. AEAD cannot
+            // tell a wrong password from damaged ciphertext; both land here.
+            bool key_accepted = true;
+            if (const auto first = decoder.get_chunk_data(0)) {
+                try {
+                    auto plain = decrypt_chunk(*first, key, *decoder.file_id(), 0);
+                    secure_zero(std::span<std::byte>(plain));
+                } catch (...) {
+                    key_accepted = false;
+                }
+            }
+            if (!key_accepted) {
+                secure_zero(std::span<std::byte>(key));
+                set_error_detail(
+                    "wrong password, or the encrypted data is damaged");
+                return MS_ERR_CRYPTO;
+            }
             decoder.set_decrypt_key(key);
             secure_zero(std::span<std::byte>(key));
         }
