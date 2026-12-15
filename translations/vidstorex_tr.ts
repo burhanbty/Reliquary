@@ -2236,6 +2236,10 @@ Son açılma: Kaydedilmedi</translation>
         <translation>%1/%2. Parça Yükleniyor</translation>
     </message>
     <message>
+        <source>Adding Part %1 to the YouTube playlist...</source>
+        <translation>%1. parça YouTube oynatma listesine ekleniyor...</translation>
+    </message>
+    <message>
         <location filename="../src/drive_manager_ui.cpp" line="7077"/>
         <source>All parts were uploaded. Checking YouTube processing...</source>
         <translation>Tüm parçalar yüklendi. YouTube işleme durumu denetleniyor...</translation>

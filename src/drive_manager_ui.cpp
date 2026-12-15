@@ -7362,6 +7362,30 @@ void DriveManagerUI::continueYouTubeUpload() {
             std::filesystem::path(youtubeSyncStatePath.toStdWString()),
             youtubeRuntimeSyncState);
     };
+    // Uploading a part and adding it to the playlist are separate requests.
+    // If the playlist insert failed (or the app stopped in between), the part
+    // is Uploaded but not in the playlist, and a playlist-based recovery would
+    // report it missing. Finish those inserts before uploading anything else.
+    if (!youtubeRuntimeSyncState.playlist_id.empty()) {
+        const auto unlisted = std::find_if(youtubeRuntimeSyncState.parts.begin(),
+            youtubeRuntimeSyncState.parts.end(), [](const youtube_sync::PartState &part) {
+                return part.upload_state == youtube_sync::UploadState::Uploaded &&
+                    !part.youtube_video_id.empty() && part.playlist_item_id.empty();
+            });
+        if (unlisted != youtubeRuntimeSyncState.parts.end()) {
+            youtubeSyncPartIndex = static_cast<uint32_t>(
+                std::distance(youtubeRuntimeSyncState.parts.begin(), unlisted));
+            youtubeSyncOperation = "playlist_insert";
+            videoSetYouTubeSyncStatus->setText(tr(
+                "Adding Part %1 to the YouTube playlist...").arg(unlisted->part_index + 1));
+            youtubeNetworkService->execute(
+                youtube_sync::add_playlist_item_request(
+                    youtube_endpoint_set(), youtubeSyncAccessToken.toStdString(),
+                    youtubeRuntimeSyncState.playlist_id,
+                    unlisted->youtube_video_id, unlisted->part_index));
+            return;
+        }
+    }
     auto next = std::find_if(youtubeRuntimeSyncState.parts.begin(),
         youtubeRuntimeSyncState.parts.end(), [](const youtube_sync::PartState &part) {
             return part.upload_state != youtube_sync::UploadState::Uploaded;
@@ -7570,6 +7594,9 @@ void DriveManagerUI::handleYouTubeSyncResponse(
                         "playlist_insert").user_message);
             part.playlist_item_id = QJsonDocument::fromJson(body).object()
                 .value("id").toString().toStdString();
+            if (part.playlist_item_id.empty())
+                throw std::runtime_error(
+                    "YouTube did not confirm the playlist entry for this part");
             persist();
             youtubeSyncOperation.clear();
             continueYouTubeUpload();
