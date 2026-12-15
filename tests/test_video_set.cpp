@@ -1,5 +1,6 @@
 #include "video_set.h"
 #include "video_set_workflow.h"
+#include "integrity.h"
 
 #include <gtest/gtest.h>
 
@@ -108,6 +109,34 @@ TEST_F(VideoSetTest, EnvelopeRejectsInvalidPartAndOverflowingRange) {
     envelope.part_index = 0;
     envelope.chunk_offset = std::numeric_limits<uint64_t>::max();
     EXPECT_THROW((void) video_set::serialize_envelope(envelope), std::invalid_argument);
+}
+
+TEST_F(VideoSetTest, EnvelopeRejectsImplausiblePartCountBeforeAllocation) {
+    const auto source = make_file("sample.bin", 3);
+    const auto plan = make_plan(source);
+    auto envelope = video_set::envelope_for_part(plan, plan.parts[0]);
+    envelope.part_count = video_set::kMaximumPartCount + 1;
+    EXPECT_THROW((void) video_set::serialize_envelope(envelope), std::invalid_argument);
+
+    // A header that passes its checksum but claims far more parts than the
+    // source has bytes (or than any real set) must be rejected on parse,
+    // before scan/recovery sizes per-part tables from it.
+    const auto rewrite_part_count = [&](const uint32_t count) {
+        auto bytes = video_set::serialize_envelope(
+            video_set::envelope_for_part(plan, plan.parts[0]));
+        const uint16_t length = static_cast<uint16_t>(
+            std::to_integer<unsigned>(bytes[10]) |
+            (std::to_integer<unsigned>(bytes[11]) << 8));
+        for (int i = 0; i < 4; ++i)
+            bytes[36 + i] = static_cast<std::byte>((count >> (8 * i)) & 0xffu);
+        const uint32_t crc = crc32c(std::span(bytes).first(length - 4u));
+        for (int i = 0; i < 4; ++i)
+            bytes[length - 4u + i] = static_cast<std::byte>((crc >> (8 * i)) & 0xffu);
+        return video_set::parse_envelope(bytes);
+    };
+    EXPECT_EQ(rewrite_part_count(0xFFFFFFFFu).kind, video_set::ParseKind::Invalid);
+    EXPECT_EQ(rewrite_part_count(4u).kind, video_set::ParseKind::Invalid);  // 3-byte source
+    EXPECT_EQ(rewrite_part_count(3u).kind, video_set::ParseKind::Valid);
 }
 
 TEST_F(VideoSetTest, PlannerCoversSourceExactlyWithoutGapOrOverlap) {

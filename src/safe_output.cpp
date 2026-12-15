@@ -11,9 +11,55 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace {
+// Push the partial file's data to stable storage before it is renamed over
+// the target. A rename is journaled as metadata; without this, a power loss
+// right after publication can leave the final name pointing at data that
+// never reached the disk.
+void flush_to_disk(const std::filesystem::path &path) {
+#if defined(_WIN32)
+    const HANDLE handle = CreateFileW(
+        path.c_str(), GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        throw std::filesystem::filesystem_error(
+            "could not open output file to flush it", path,
+            std::error_code(static_cast<int>(GetLastError()),
+                            std::system_category()));
+    }
+    const BOOL flushed = FlushFileBuffers(handle);
+    const DWORD error = flushed ? ERROR_SUCCESS : GetLastError();
+    CloseHandle(handle);
+    if (!flushed) {
+        throw std::filesystem::filesystem_error(
+            "could not flush output file to disk", path,
+            std::error_code(static_cast<int>(error), std::system_category()));
+    }
+#else
+    const int fd = ::open(path.c_str(), O_RDONLY);
+    if (fd < 0) {
+        throw std::filesystem::filesystem_error(
+            "could not open output file to flush it", path,
+            std::error_code(errno, std::generic_category()));
+    }
+    const int result = ::fsync(fd);
+    const int error = errno;
+    ::close(fd);
+    if (result != 0) {
+        throw std::filesystem::filesystem_error(
+            "could not flush output file to disk", path,
+            std::error_code(error, std::generic_category()));
+    }
+#endif
+}
+
 bool fail_recovery_io(const std::string_view stage) {
 #if defined(VIDSTOREX_ENABLE_TEST_HOOKS)
     const char *value = std::getenv("VIDSTOREX_TEST_RECOVERY_IO_FAILURE");
@@ -104,6 +150,7 @@ void SafeOutputFile::commit() {
         if (fail_recovery_io("publish"))
             throw std::runtime_error("injected recovery publication failure");
     }
+    flush_to_disk(partial_);
 #if defined(_WIN32)
     // Same-directory rename only: never delete the target first, and never
     // fall back to a cross-volume copy/delete operation.

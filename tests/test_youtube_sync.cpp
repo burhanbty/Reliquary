@@ -28,6 +28,16 @@ TEST(YouTubeAuth, CallbackRequiresMatchingStateAndCode) {
               "access_denied");
 }
 
+TEST(YouTubeAuth, MalformedCallbackEncodingIsRejectedWithoutThrowing) {
+    using youtube_sync::parse_oauth_callback;
+    youtube_sync::OAuthCallback callback;
+    EXPECT_NO_THROW(callback = parse_oauth_callback("/?code=%GG&state=good", "good"));
+    EXPECT_FALSE(callback.accepted);
+    EXPECT_EQ(callback.error, "invalid callback encoding");
+    EXPECT_NO_THROW(callback = parse_oauth_callback("/?%zz=1&state=good", "good"));
+    EXPECT_FALSE(callback.accepted);
+}
+
 TEST(YouTubeAuth, AuthorizationUsesDesktopPkceAndFullYoutubeScope) {
     youtube_sync::OAuthClientConfig config{.client_id="desktop.apps.googleusercontent.com"};
     const auto attempt = youtube_sync::create_pkce_attempt();

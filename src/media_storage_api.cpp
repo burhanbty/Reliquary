@@ -30,6 +30,8 @@
 #include <iomanip>
 #include <limits>
 #include <memory>
+#include <exception>
+#include <mutex>
 #include <omp.h>
 #include <random>
 #include <span>
@@ -752,7 +754,11 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
 
             auto fec_encode_batch = [&](const std::size_t batch_start, const int batch_count) -> BatchResults {
                 BatchResults results(batch_count);
-                bool batch_error = false;
+                // Workers stop early once any of them fails; the first
+                // failure is rethrown so the caller reports its real cause.
+                std::atomic_bool batch_error{false};
+                std::exception_ptr first_error;
+                std::mutex error_mutex;
 
 #pragma omp parallel for schedule(dynamic)
                 for (int j = 0; j < batch_count; ++j) {
@@ -781,11 +787,13 @@ ms_status_t ms_encode(const ms_encode_options_t *options, ms_result_t *result) {
                                 is_last, encrypt);
                         }
                     } catch (...) {
+                        const std::lock_guard lock(error_mutex);
+                        if (!first_error) first_error = std::current_exception();
                         batch_error = true;
                     }
                 }
 
-                if (batch_error) throw std::runtime_error("batch FEC encoding failed");
+                if (first_error) std::rethrow_exception(first_error);
                 return results;
             };
 
@@ -1153,7 +1161,9 @@ ms_status_t ms_stream_encode(const ms_stream_encode_options_t *options, ms_resul
 
         auto fec_encode_batch = [&](const std::size_t batch_start, const int batch_count) -> BatchResults {
             BatchResults results(batch_count);
-            bool batch_error = false;
+            std::atomic_bool batch_error{false};
+            std::exception_ptr first_error;
+            std::mutex error_mutex;
 
 #pragma omp parallel for schedule(dynamic)
             for (int j = 0; j < batch_count; ++j) {
@@ -1184,11 +1194,13 @@ ms_status_t ms_stream_encode(const ms_stream_encode_options_t *options, ms_resul
                             is_last, encrypt);
                     }
                 } catch (...) {
+                    const std::lock_guard lock(error_mutex);
+                    if (!first_error) first_error = std::current_exception();
                     batch_error = true;
                 }
             }
 
-            if (batch_error) throw std::runtime_error("batch FEC encoding failed");
+            if (first_error) std::rethrow_exception(first_error);
             return results;
         };
 

@@ -21,6 +21,12 @@ inline constexpr std::array<std::byte, 8> kMagic{
 inline constexpr uint16_t kSchemaVersion = 1;
 inline constexpr std::size_t kMaximumHeaderBytes = 4096;
 inline constexpr std::size_t kMaximumFilenameBytes = 255;
+// Upper bound for part_count, enforced when planning and when parsing an
+// embedded envelope. part_count comes from video bytes and sizes per-part
+// tables during scan and recovery; a forged or damaged header must not be
+// able to request gigabytes of bookkeeping. One million ten-minute parts is
+// far beyond any real Video Set.
+inline constexpr uint32_t kMaximumPartCount = 1'000'000;
 inline constexpr uint64_t kDefaultTargetDurationSeconds = 600;
 inline constexpr uint64_t kDefaultMaximumVideoSizeBytes = 1500ull * 1024ull * 1024ull;
 inline constexpr double kDefaultReservePercent = 10.0;

@@ -142,6 +142,46 @@ TEST(Roundtrip, WithEncryption) {
     secure_zero(std::span<std::byte>(encryption_key));
 }
 
+TEST(Roundtrip, AssembleFileWithWrongKeyFailsInsteadOfTerminating) {
+    const std::vector<std::byte> original_data = make_test_data(8192);
+    const Encoder::FileId file_id = make_test_file_id();
+    const Encoder encoder(file_id);
+    Decoder decoder;
+
+    static constexpr std::byte password[] = {
+        std::byte{'r'}, std::byte{'i'}, std::byte{'g'}, std::byte{'h'}, std::byte{'t'}
+    };
+    static constexpr std::byte wrong_password[] = {
+        std::byte{'w'}, std::byte{'r'}, std::byte{'o'}, std::byte{'n'}, std::byte{'g'}
+    };
+    auto key = derive_key(std::span(password), file_id);
+    auto wrong_key = derive_key(std::span(wrong_password), file_id);
+
+    // Several chunks so the parallel decryption loop runs on more than one
+    // iteration; every one of them fails authentication.
+    for (uint32_t index = 0; index < 4; ++index) {
+        const auto encrypted = encrypt_chunk(original_data, key, file_id, index);
+        for (auto [packets, manifest] =
+                 encoder.encode_chunk(index, encrypted, index == 3, true);
+             const Packet &packet : packets) {
+            (void) decoder.process_packet(packet_span(packet), false);
+        }
+    }
+    decoder.set_decrypt_key(wrong_key);
+    std::optional<std::vector<std::byte>> assembled;
+    EXPECT_NO_THROW(assembled = decoder.assemble_file(4));
+    EXPECT_FALSE(assembled.has_value());
+
+    decoder.set_decrypt_key(key);
+    assembled = decoder.assemble_file(4);
+    ASSERT_TRUE(assembled.has_value());
+    EXPECT_EQ(assembled->size(), original_data.size() * 4);
+
+    decoder.clear_decrypt_key();
+    secure_zero(std::span<std::byte>(key));
+    secure_zero(std::span<std::byte>(wrong_key));
+}
+
 TEST(Roundtrip, WithXXHash) {
     const std::vector<std::byte> original_data = make_test_data(4096);
     const Encoder encoder(make_test_file_id(), HashAlgorithm::XXHash32);

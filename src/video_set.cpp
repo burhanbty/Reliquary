@@ -379,7 +379,8 @@ Sha256Digest finished_digest(picosha2::hash256_one_by_one &hasher) {
 } // namespace
 
 std::vector<std::byte> serialize_envelope(const PartEnvelopeV1 &envelope) {
-    if (envelope.part_count == 0 || envelope.part_index >= envelope.part_count)
+    if (envelope.part_count == 0 || envelope.part_index >= envelope.part_count ||
+        envelope.part_count > kMaximumPartCount)
         throw std::invalid_argument("invalid Video Set part index/count");
     if (envelope.chunk_offset > envelope.original_file_size ||
         envelope.chunk_size > envelope.original_file_size - envelope.chunk_offset)
@@ -482,7 +483,10 @@ ParseResult parse_envelope(const std::span<const std::byte> bytes) {
         e.original_filename.assign(
             reinterpret_cast<const char *>(header.data() + kFixedHeaderBytes + config_length), filename_length);
         if (!valid_utf8(e.original_filename)) throw std::runtime_error("invalid UTF-8 filename in Video Set header");
-        if (e.part_count == 0 || e.part_index >= e.part_count)
+        if (e.part_count == 0 || e.part_index >= e.part_count ||
+            e.part_count > kMaximumPartCount ||
+            (e.original_file_size != 0 && e.part_count > e.original_file_size) ||
+            (e.original_file_size == 0 && e.part_count != 1))
             throw std::runtime_error("invalid Video Set part index/count");
         if (e.chunk_offset > e.original_file_size ||
             e.chunk_size > e.original_file_size - e.chunk_offset)
@@ -659,7 +663,7 @@ SetPlan plan_file(const std::filesystem::path &source,
     plan.selected_chunk_payload_bytes = max_chunk;
     const uint64_t part_count_64 = plan.original_file_size == 0 ? 1 :
         plan.original_file_size / max_chunk + (plan.original_file_size % max_chunk != 0);
-    if (part_count_64 > std::numeric_limits<uint32_t>::max())
+    if (part_count_64 > kMaximumPartCount)
         throw std::overflow_error("Video Set needs too many parts");
     const auto count = static_cast<uint32_t>(part_count_64);
     plan.parts.reserve(count);

@@ -7,10 +7,16 @@
 #include <QTcpSocket>
 #include <QUrlQuery>
 
+#include <memory>
+
 namespace youtube_sync {
 
 YouTubeNetworkService::YouTubeNetworkService(QObject *parent)
     : QObject(parent) {
+    // Without a transfer timeout a stalled connection never finishes and the
+    // sync operation (and its controls) would wait forever. The timeout
+    // measures inactivity, so long chunk uploads that keep moving are fine.
+    network_.setTransferTimeout(120 * 1000);
     connect(&callbackServer_, &QTcpServer::newConnection,
             this, &YouTubeNetworkService::acceptCallback);
 }
@@ -63,15 +69,43 @@ bool YouTubeNetworkService::beginAuthorization(
 void YouTubeNetworkService::acceptCallback() {
     auto *socket = callbackServer_.nextPendingConnection();
     if (!socket) return;
-    connect(socket, &QTcpSocket::readyRead, this, [this, socket]() {
-        const QByteArray request = socket->readAll();
-        const int firstSpace = request.indexOf(' ');
-        const int secondSpace = request.indexOf(' ', firstSpace + 1);
+    connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+    // The request line can arrive split across several TCP segments, so it is
+    // accumulated per connection, with a hard size limit.
+    auto buffer = std::make_shared<QByteArray>();
+    connect(socket, &QTcpSocket::readyRead, this, [this, socket, buffer]() {
+        constexpr qsizetype maximumRequestLineBytes = 8 * 1024;
+        buffer->append(socket->readAll());
+        const qsizetype lineEnd = buffer->indexOf("\r\n");
+        if (lineEnd < 0 && buffer->size() <= maximumRequestLineBytes)
+            return;
+        const QByteArray requestLine = lineEnd < 0 || lineEnd > maximumRequestLineBytes
+            ? QByteArray() : buffer->left(lineEnd);
+        const qsizetype firstSpace = requestLine.indexOf(' ');
+        const qsizetype secondSpace = requestLine.indexOf(' ', firstSpace + 1);
+        const QByteArray target = firstSpace > 0 && secondSpace > firstSpace
+            ? requestLine.mid(firstSpace + 1, secondSpace - firstSpace - 1)
+            : QByteArray();
+        if (!target.isEmpty() && !target.contains('?')) {
+            // A stray local request (for example a favicon probe) is not the
+            // OAuth redirect; answer it without ending the authorization.
+            socket->write("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+            socket->disconnectFromHost();
+            return;
+        }
+        if (!callbackServer_.isListening()) {
+            socket->disconnectFromHost();
+            return;
+        }
         OAuthCallback callback;
-        if (firstSpace > 0 && secondSpace > firstSpace) {
-            callback = parse_oauth_callback(
-                request.mid(firstSpace + 1, secondSpace - firstSpace - 1).toStdString(),
-                attempt_.state);
+        if (!target.isEmpty()) {
+            try {
+                callback = parse_oauth_callback(target.toStdString(), attempt_.state);
+            } catch (...) {
+                // Nothing may escape a slot invoked by Qt.
+                callback = OAuthCallback{};
+                callback.error = "invalid callback request";
+            }
         } else callback.error = "invalid callback request";
         const QByteArray html = callback.accepted
             ? "<h1>Reliquary connected</h1><p>You may close this window.</p>"

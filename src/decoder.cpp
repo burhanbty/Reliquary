@@ -539,7 +539,10 @@ namespace {
         return offsets;
     }
 
-    void decrypt_and_copy_into(
+    // Returns false when any chunk fails to decrypt (wrong key or damaged
+    // ciphertext). Exceptions must not leave the OpenMP region: one escaping
+    // a worker terminates the process.
+    [[nodiscard]] bool decrypt_and_copy_into(
         std::vector<std::byte> &result,
         const ChunkPointers &chunks,
         const uint32_t expected_chunks,
@@ -549,18 +552,25 @@ namespace {
         const bool decrypt_key_set,
         const std::array<std::byte, 32> &decrypt_key,
         const std::array<std::byte, 16> &file_id) {
+        std::atomic_bool failed{false};
 #pragma omp parallel for schedule(static)
         for (int i = 0; i < static_cast<int>(expected_chunks); ++i) {
+            if (failed) continue;
             const auto &chunk = *chunks[i];
             const std::size_t copy_size = sizes[i];
             if (encrypted && decrypt_key_set) {
-                decrypt_chunk_into(
-                    std::span<std::byte>(result.data() + offsets[i], copy_size),
-                    chunk, decrypt_key, file_id, static_cast<uint32_t>(i));
+                try {
+                    decrypt_chunk_into(
+                        std::span<std::byte>(result.data() + offsets[i], copy_size),
+                        chunk, decrypt_key, file_id, static_cast<uint32_t>(i));
+                } catch (...) {
+                    failed = true;
+                }
             } else {
                 std::memcpy(result.data() + offsets[i], chunk.data(), copy_size);
             }
         }
+        return !failed;
     }
 }
 
@@ -583,8 +593,12 @@ std::optional<std::vector<std::byte> > Decoder::assemble_file(const uint32_t exp
     }
     const auto offsets = compute_prefix_offsets(*chunk_sizes);
     std::vector<std::byte> result(offsets[expected_chunks]);
-    decrypt_and_copy_into(result, chunks, expected_chunks, offsets,
-                          *chunk_sizes, encrypted_, decrypt_key_set_, decrypt_key_, *id);
+    if (!decrypt_and_copy_into(result, chunks, expected_chunks, offsets,
+                               *chunk_sizes, encrypted_, decrypt_key_set_,
+                               decrypt_key_, *id)) {
+        secure_zero(result);
+        return std::nullopt;
+    }
     return result;
 }
 

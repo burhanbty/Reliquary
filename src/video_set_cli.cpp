@@ -503,7 +503,10 @@ void remove_scoped(const std::filesystem::path &target,
     const auto absolute_target = std::filesystem::absolute(target).lexically_normal();
     const auto absolute_root = std::filesystem::absolute(root).lexically_normal();
     const auto relative = absolute_target.lexically_relative(absolute_root);
-    if (relative.empty() || relative.native().starts_with(L"..") || absolute_target == absolute_root)
+    // Compare the first component, not a string prefix: "..cache" is a valid
+    // child name, and path::native() is not a wide string off Windows.
+    if (relative.empty() || *relative.begin() == std::filesystem::path("..") ||
+        absolute_target == absolute_root)
         throw std::runtime_error("refusing to remove a path outside the requested output root");
     std::filesystem::remove_all(absolute_target);
 }

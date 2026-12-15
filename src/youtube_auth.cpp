@@ -158,8 +158,18 @@ OAuthCallback parse_oauth_callback(const std::string_view request_target,
         const auto amp = query.find('&', at);
         const auto pair = query.substr(at, amp == std::string_view::npos ? query.size() - at : amp - at);
         const auto equals = pair.find('=');
-        if (equals != std::string_view::npos)
-            parameters[url_decode(pair.substr(0, equals))] = url_decode(pair.substr(equals + 1));
+        if (equals != std::string_view::npos) {
+            // The loopback listener accepts any local HTTP request, so a
+            // malformed escape such as "%GG" is a rejected callback, never
+            // an exception escaping into the Qt slot that called us.
+            try {
+                parameters[url_decode(pair.substr(0, equals))] =
+                    url_decode(pair.substr(equals + 1));
+            } catch (const std::invalid_argument &) {
+                result.error = "invalid callback encoding";
+                return result;
+            }
+        }
         if (amp == std::string_view::npos) break;
         at = amp + 1;
     }
