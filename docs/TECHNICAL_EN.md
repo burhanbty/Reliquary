@@ -838,8 +838,8 @@ build\Release\media_storage.exe decode --input output.mkv --output restored.rar
 For password-based encryption:
 
 ```powershell
-build\Release\media_storage.exe encode input.rar output.mkv --encrypt --password "your-password"
-build\Release\media_storage.exe decode output.mkv restored.rar --password "your-password"
+build\Release\media_storage.exe encode input.rar output.mkv --encrypt --password-stdin
+build\Release\media_storage.exe decode output.mkv restored.rar --password-stdin
 ```
 
 Avoid exposing sensitive passwords in shared terminal history or logs.

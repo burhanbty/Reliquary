@@ -30,6 +30,7 @@
 #include "configuration.h"
 #include "encoding_reliability.h"
 #include "media_storage.h"
+#include "password_input.h"
 #include "safe_output.h"
 #include "video_encoder.h"
 #include "youtube_capacity_lab.h"
@@ -282,17 +283,19 @@ static int stream_decode_progress(const uint64_t current, const uint64_t total, 
 static void print_usage(const char *program) {
     std::cerr << "Usage:\n"
             << "  " << program <<
-            " encode --input <file> --output <video> [--encrypt --password <pwd>] [--hash <crc32|xxhash>]\n"
+            " encode --input <file> --output <video> [--encrypt --password-stdin] [--hash <crc32|xxhash>]\n"
             << "    [--mode <resilient|fast-local>]\n"
             << "    [--reliability-profile <high-capacity|resilient|local|balanced|durable>] [--repair-percent <0..500>]\n"
             << "    [--estimate-only] [--estimate-json <estimate.json>] [--no-probe] [--allow-low-disk]\n"
             << "    [--benchmark-json <report.json>]\n"
-            << "  " << program << " decode --input <video> --output <file> [--password <pwd>]"
+            << "  --password-stdin reads the password from standard input (no echo in a\n"
+            << "  console). --password <pwd> still works but exposes it to other processes.\n"
+            << "  " << program << " decode --input <video> --output <file> [--password-stdin]"
             << " [--benchmark-json <report.json>]\n"
             << "  " << program <<
-            " stream-encode --input <file> --url <rtmp://...> [--bitrate <kbps>] [--width <w> --height <h>] [--encrypt --password <pwd>] [--reliability-profile <resilient|local|balanced|durable>] [--repair-percent <0..500>] [--benchmark-json <report.json>]\n"
+            " stream-encode --input <file> --url <rtmp://...> [--bitrate <kbps>] [--width <w> --height <h>] [--encrypt --password-stdin] [--reliability-profile <resilient|local|balanced|durable>] [--repair-percent <0..500>] [--benchmark-json <report.json>]\n"
             "\n  high-capacity: 4x4, 1-bit, signal 1.0, repair 5%; real YouTube stress-tested\n"
-            << "  " << program << " stream-decode --url <stream_url> --output <file> [--password <pwd>] [--benchmark-json <report.json>]\n";
+            << "  " << program << " stream-decode --url <stream_url> --output <file> [--password-stdin] [--benchmark-json <report.json>]\n";
     std::cerr
         << "  " << program << " set-plan <input-file> <output-root> [Video Set options]\n"
         << "  " << program << " set-encode <input-file> <output-root> [Video Set options]\n"
@@ -1598,6 +1601,7 @@ int main(const int argc, char *argv[]) {
     std::string stream_url;
     bool encrypt = false;
     std::string password;
+    bool password_from_stdin = false;
     auto hash_algo = MS_HASH_CRC32;
     int bitrate_kbps = FRAME_BITRATE;
     int stream_width = FRAME_WIDTH_STREAM;
@@ -1633,6 +1637,8 @@ int main(const int argc, char *argv[]) {
             encrypt = true;
         } else if ((arg == "--password" || arg == "-p") && i + 1 < argc) {
             password = argv[++i];
+        } else if (arg == "--password-stdin") {
+            password_from_stdin = true;
         } else if ((arg == "--hash" || arg == "-H") && i + 1 < argc) {
             if (const std::string algo_str = argv[++i]; algo_str == "xxhash") {
                 hash_algo = MS_HASH_XXHASH32;
@@ -1778,6 +1784,19 @@ int main(const int argc, char *argv[]) {
         }
     }
 
+    if (password_from_stdin) {
+        if (!password.empty()) {
+            std::cerr << "Error: use either --password or --password-stdin, not both\n";
+            return 1;
+        }
+        try {
+            password = password_input::read_password_from_stdin("Password: ");
+        } catch (const std::exception &error) {
+            std::cerr << "Error: " << error.what() << "\n";
+            return 1;
+        }
+    }
+
     if (command == "encode") {
         if (input_path.empty() || output_path.empty()) {
             std::cerr << "Error: both --input and --output must be specified\n";
@@ -1785,7 +1804,7 @@ int main(const int argc, char *argv[]) {
             return 1;
         }
         if (encrypt && password.empty()) {
-            std::cerr << "Error: --encrypt requires --password\n";
+            std::cerr << "Error: --encrypt requires --password-stdin or --password\n";
             return 1;
         }
         return do_encode(input_path, output_path, encrypt, password, hash_algo,
@@ -1807,7 +1826,7 @@ int main(const int argc, char *argv[]) {
             return 1;
         }
         if (encrypt && password.empty()) {
-            std::cerr << "Error: --encrypt requires --password\n";
+            std::cerr << "Error: --encrypt requires --password-stdin or --password\n";
             return 1;
         }
         return do_stream_encode(input_path, stream_url, encrypt, password, hash_algo, bitrate_kbps,

@@ -7,6 +7,7 @@
 #include "libs/picosha2.h"
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -801,8 +802,15 @@ std::string manifest_json(const SetPlan &plan) {
         << plan.maximum_actual_video_size_bytes << ", \"reserve_percent\": "
         << plan.reserve_percent << ", \"selected_chunk_payload_bytes\": "
         << plan.selected_chunk_payload_bytes << ", \"adaptive_retry_count\": "
-        << plan.adaptive_retry_count << "},\n"
-        << "  \"part_count\": " << plan.parts.size() << ",\n  \"parts\": [\n";
+        << plan.adaptive_retry_count << "},\n";
+    if (!plan.encryption_mode.empty()) {
+        out << "  \"encryption\": {\"mode\": " << q(plan.encryption_mode);
+        if (plan.encryption_mode == "password")
+            out << ", \"check_salt\": " << q(plan.password_check_salt)
+                << ", \"check\": " << q(plan.password_check);
+        out << "},\n";
+    }
+    out << "  \"part_count\": " << plan.parts.size() << ",\n  \"parts\": [\n";
     for (std::size_t i = 0; i < plan.parts.size(); ++i) {
         const auto &p = plan.parts[i];
         out << "    {\"part_index\": " << p.part_index
@@ -885,6 +893,25 @@ SetPlan read_manifest(const std::filesystem::path &path) {
     plan.reserve_percent = json_double_after(json, "reserve_percent", split_at).value_or(kDefaultReservePercent);
     plan.selected_chunk_payload_bytes = require_u64(json, "selected_chunk_payload_bytes", split_at);
     plan.adaptive_retry_count = static_cast<uint32_t>(require_u64(json, "adaptive_retry_count", split_at));
+    const auto parts_at = json.find("\"parts\"");
+    if (const auto encryption_at = json.find("\"encryption\"");
+        encryption_at != std::string::npos && encryption_at < parts_at) {
+        plan.encryption_mode = require_string(json, "mode", encryption_at);
+        if (plan.encryption_mode == "password") {
+            plan.password_check_salt = require_string(json, "check_salt", encryption_at);
+            plan.password_check = require_string(json, "check", encryption_at);
+            const auto is_hex = [](const std::string &text, const std::size_t size) {
+                return text.size() == size &&
+                    std::all_of(text.begin(), text.end(), [](const unsigned char ch) {
+                        return std::isxdigit(ch) != 0;
+                    });
+            };
+            if (!is_hex(plan.password_check_salt, 32) || !is_hex(plan.password_check, 64))
+                throw std::runtime_error("invalid manifest encryption check");
+        } else if (plan.encryption_mode != "none") {
+            throw std::runtime_error("unsupported manifest encryption mode");
+        }
+    }
     const uint64_t expected_count = require_u64(json, "part_count");
     const auto ranges = part_object_ranges(json);
     if (ranges.size() != expected_count) throw std::runtime_error("manifest part_count does not match parts array");

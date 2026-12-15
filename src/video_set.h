@@ -157,6 +157,15 @@ struct SetPlan {
     std::vector<PartPlan> parts;
     std::string aggregate_state = "Planned";
     std::string final_output_path;
+    // Encryption policy of the parts, so --resume cannot mix passwords.
+    // "none" or "password" for sets written by 1.5.3 and later; empty when an
+    // older manifest did not record it. password_check is the lowercase hex
+    // SHA-256 of a domain tag and an Argon2id key derived from the password
+    // and password_check_salt (32 hex digits). It reveals no more than an
+    // encrypted part does: both can only be tested by running Argon2id.
+    std::string encryption_mode;
+    std::string password_check_salt;
+    std::string password_check;
 };
 
 [[nodiscard]] std::vector<std::byte> serialize_envelope(

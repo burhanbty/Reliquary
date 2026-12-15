@@ -96,7 +96,7 @@ build\Release\media_storage.exe encode input.rar output.mkv --reliability-profil
 build\Release\media_storage.exe decode output.mkv restored.rar
 ```
 
-Add `--encrypt --password "passphrase"` to encode (and `--password` to decode) for XChaCha20-Poly1305 + Argon2id encryption via libsodium.
+Add `--encrypt --password-stdin` to encode (and `--password-stdin` to decode) for XChaCha20-Poly1305 + Argon2id encryption via libsodium. The password is prompted without echo in a console, or read from the first line of standard input. `--password "passphrase"` still works, but exposes the password to other processes and to shell history. Resuming a Video Set (`set-encode --resume`) requires the password used for the parts already encoded; a different one is rejected.
 
 > **Security note:** Versions prior to the random file-ID fix reused a
 > constant 16-byte file ID as both the Argon2id salt and the XChaCha20-Poly1305

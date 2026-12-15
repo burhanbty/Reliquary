@@ -108,7 +108,7 @@ build\Release\media_storage.exe encode input.rar output.mkv --reliability-profil
 build\Release\media_storage.exe decode output.mkv restored.rar
 ```
 
-Şifreleme istiyorsanız `--encrypt --password "parola"` (decode'da `--password`) ekleyebilirsiniz.
+Şifreleme istiyorsanız encode'a `--encrypt --password-stdin`, decode'a `--password-stdin` ekleyin. Parola konsolda ekrana yazılmadan sorulur ya da standart girişin ilk satırından okunur. `--password "parola"` da çalışır, ama parola komut satırında diğer süreçlere görünür ve kabuk geçmişine düşebilir. Video Set'i (`set-encode --resume`) yarıda kaldığı yerden sürdürürken ilk kodlamadaki parolayı kullanmanız gerekir; farklı parola reddedilir.
 
 > **Güvenlik notu:** Rastgele dosya kimliği (`file_id`) düzeltmesinden önceki sürümler, Argon2id tuzu ve XChaCha20-Poly1305 nonce öneki olarak sabit bir 16 baytlık kimlik kullanıyordu. Bu düzeltmeden önce aynı parolayla şifrelenmiş arşivler (çok parçalı şifreli Video Set'ler dahil) eşleşen chunk indekslerinde anahtar akışını tekrar kullandığı için zayıflamış sayılmalıdır; hassas arşivler düzeltilmiş sürümle yeniden kodlanmalıdır. Eski sürümlerle şifrelenmiş mevcut arşivler çözülmeye devam eder.
 

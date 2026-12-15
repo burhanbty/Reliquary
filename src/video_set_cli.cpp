@@ -1,10 +1,13 @@
 #include "video_set_cli.h"
+#include "password_input.h"
 
 #include "media_storage.h"
 #include "safe_output.h"
 #include "video_set.h"
 #include "video_set_workflow.h"
 #include "directory_publish.h"
+#include "crypto.h"
+#include "integrity.h"
 
 #include <algorithm>
 #include <array>
@@ -16,6 +19,8 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
+#include <string_view>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -73,6 +78,7 @@ struct Options {
     std::string output_name;
     std::string profile = "resilient";
     std::string password;
+    bool password_stdin = false;
     std::string container = "mkv";
     uint64_t target_seconds = kDefaultTargetDurationSeconds;
     uint64_t max_video_mib = kDefaultMaximumVideoSizeBytes / (1024 * 1024);
@@ -247,7 +253,7 @@ void print_help(const char *program) {
         << "  " << program << " set-plan <input-file> <output-root> [options]\n"
         << "  " << program << " set-encode <input-file> <output-root> [options]\n"
         << "  " << program << " set-status --manifest <set_manifest.json>\n"
-        << "  " << program << " set-inspect <video-or-folder> [--password <pwd>]\n"
+        << "  " << program << " set-inspect <video-or-folder> [--password-stdin | --password <pwd>]\n"
         << "  " << program << " set-recover <manifest-or-video-folder> <output-folder> [options]\n"
         << "\nEncode options:\n"
         << "  --reliability-profile <resilient|high-capacity|balanced|durable>\n"
@@ -256,7 +262,10 @@ void print_help(const char *program) {
         << "  --reserve-percent <0..99>            (project default: 10)\n"
         << "  --output-container <mkv>             (current supported container)\n"
         << "  --resume  --overwrite  --plan-only  --upload-batch-size <count>\n"
-        << "  --password <pwd>                     (never written to metadata)\n"
+        << "  --password-stdin                     (read the password from standard input;\n"
+        << "                                        prompts without echo in a console)\n"
+        << "  --password <pwd>                     (visible to other processes; prefer\n"
+        << "                                        --password-stdin. Never written to metadata)\n"
         << "\nRecovery options:\n"
         << "  --manifest <json> --videos-dir <folder> --output-dir <folder>\n"
         << "  --output-name <safe-name> --resume --restart-recovery --overwrite\n"
@@ -309,6 +318,7 @@ Options parse_options(const int argc, char *argv[], const std::string &command) 
         else if (arg == "--output-dir") options.output = require("--output-dir");
         else if (arg == "--output-name") options.output_name = require("--output-name");
         else if (arg == "--password") options.password = require("--password");
+        else if (arg == "--password-stdin") options.password_stdin = true;
         else if (arg == "--output-container" || arg == "--container")
             options.container = lower(require(arg.c_str()));
         else if (arg == "--resume") options.resume = true;
@@ -347,6 +357,11 @@ Options parse_options(const int argc, char *argv[], const std::string &command) 
     if (options.jsonl_progress && options.operation_id == 0)
         throw std::invalid_argument(
             "--progress-format jsonl requires a non-zero --operation-id");
+    if (options.password_stdin) {
+        if (!options.password.empty())
+            throw std::invalid_argument("use either --password or --password-stdin, not both");
+        options.password = password_input::read_password_from_stdin("Password: ");
+    }
     return options;
 }
 
@@ -392,6 +407,35 @@ void print_plan(const SetPlan &plan) {
               << " s\n  Temporary disk: one logical part plus one video\n"
               << "  Recovery disk required: at least " << plan.original_file_size
               << " bytes plus filesystem overhead\n";
+}
+
+// Password check stored in the manifest (see SetPlan::password_check).
+std::string password_check_for(const std::string &password,
+                               const std::string &salt_hex) {
+    const Id128 salt = id_from_hex(salt_hex);
+    auto key = derive_key(
+        std::span(reinterpret_cast<const std::byte *>(password.data()), password.size()),
+        std::span<const std::byte, 16>(salt.data(), salt.size()));
+    std::vector<std::byte> material;
+    constexpr std::string_view tag = "reliquary.video_set.resume_password_check.v1";
+    for (const char ch : tag) material.push_back(static_cast<std::byte>(ch));
+    material.insert(material.end(), key.begin(), key.end());
+    secure_zero(key);
+    const std::string check = lower(sha256(material).hexValue());
+    secure_zero(material);
+    return check;
+}
+
+void record_encryption_policy(SetPlan &plan, const std::string &password) {
+    if (password.empty()) {
+        plan.encryption_mode = "none";
+        plan.password_check_salt.clear();
+        plan.password_check.clear();
+        return;
+    }
+    plan.encryption_mode = "password";
+    plan.password_check_salt = lower(id_hex(generate_set_id()));
+    plan.password_check = password_check_for(password, plan.password_check_salt);
 }
 
 ms_encoding_mode_t mode_for(const ReliabilityProfile profile) {
@@ -787,6 +831,47 @@ int do_encode(const Options &options) {
         if (std::filesystem::exists(video) && !options.overwrite &&
             !(options.resume && completed_encode_part(video, part)))
             throw std::runtime_error("video output exists; use --overwrite");
+    }
+    // A resumed set must keep the encryption of the parts already written:
+    // otherwise it "succeeds" yet no single password recovers every part.
+    // Checked before the manifest or any part is written.
+    if (!options.plan_only) {
+        if (plan.encryption_mode == "none" || plan.encryption_mode == "password") {
+            if ((plan.encryption_mode == "password") == options.password.empty())
+                throw std::runtime_error(
+                    plan.encryption_mode == "password"
+                        ? "this Video Set was started with a password; resume it with the same password"
+                        : "this Video Set was started without a password; resume it without one or use --overwrite");
+            if (plan.encryption_mode == "password" &&
+                password_check_for(options.password, plan.password_check_salt) != plan.password_check)
+                throw std::runtime_error(
+                    "the password differs from the one used for the parts already encoded; "
+                    "resume with the original password");
+        } else {
+            // Manifest from an older version: verify one completed part
+            // directly before trusting the given password for the rest.
+            for (const auto &part : plan.parts) {
+                const auto video = staging / "videos" / std::filesystem::u8path(part.expected_video_filename);
+                if (!completed_encode_part(video, part)) continue;
+                std::filesystem::create_directories(staging / "recovery");
+                const auto probe = staging / "recovery" / "resume-password-check.payload";
+                const auto status = decode_video_status(video, probe, options.password);
+                const auto plain = options.password.empty() || status != MS_OK
+                    ? MS_ERR_CRYPTO : decode_video_status(video, probe, std::string());
+                std::error_code ignored;
+                std::filesystem::remove(probe, ignored);
+                if (status != MS_OK)
+                    throw std::runtime_error(
+                        "the completed parts cannot be decoded with the given password setting; "
+                        "resume with the original password (or none)");
+                if (plain == MS_OK)
+                    throw std::runtime_error(
+                        "the completed parts are not encrypted; resume without a password or use --overwrite");
+                break;
+            }
+        }
+        if (plan.encryption_mode.empty() || !options.resume)
+            record_encryption_policy(plan, options.password);
     }
     const auto save_manifest = [&] {
         check_encode_tree(staging);

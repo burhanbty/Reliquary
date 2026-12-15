@@ -37,6 +37,7 @@ add_executable(media_storage_tests
         test_youtube_sync.cpp
         test_random_file_id.cpp
         test_video_codec_support.cpp
+        test_password_input.cpp
         "${CMAKE_SOURCE_DIR}/src/video_set_cli.cpp"
 )
 reliquary_use_utf8_code_page(media_storage_tests)
@@ -244,6 +245,24 @@ add_test(
         "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_fast_local_integration"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli_fast_local.cmake"
 )
+
+add_test(
+        NAME CLI.PasswordStdin
+        COMMAND ${CMAKE_COMMAND}
+        "-DCLI=$<TARGET_FILE:media_storage>"
+        "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_password_stdin"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli_password_stdin.cmake"
+)
+set_tests_properties(CLI.PasswordStdin PROPERTIES TIMEOUT 120)
+
+add_test(
+        NAME CLI.VideoSetResumeKeepsPassword
+        COMMAND ${CMAKE_COMMAND}
+        "-DCLI=$<TARGET_FILE:media_storage>"
+        "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_video_set_resume_password"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test_video_set_resume_password.cmake"
+)
+set_tests_properties(CLI.VideoSetResumeKeepsPassword PROPERTIES TIMEOUT 600)
 
 add_test(
         NAME CLI.YouTubeTestLabIntegration
