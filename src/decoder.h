@@ -24,6 +24,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <span>
 #include <vector>
@@ -102,6 +103,11 @@ private:
     bool decoded_ = false;
     uint32_t packets_received_ = 0;
     std::vector<std::byte> decoded_data_;
+    // Symbol IDs already given to Wirehair. A repeated ID (duplicated frames
+    // after a frame-rate conversion, or crafted input) must not reach the
+    // solver a second time: Wirehair assumes distinct rows and a duplicate
+    // crashed it in fuzzing.
+    std::set<uint32_t> received_esis_;
 };
 
 class Decoder {

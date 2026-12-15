@@ -602,3 +602,35 @@ TEST(Codec, Decoder_ConflictingLastChunkMarkersBlockAssembly) {
     EXPECT_FALSE(decoder.assemble_file(1).has_value());
     EXPECT_FALSE(decoder.assemble_file(2).has_value());
 }
+
+// A symbol seen twice (duplicated video frames after a frame-rate
+// conversion, or a crafted video) used to reach Wirehair a second time.
+// Feeding a repeated block ID in this order crashed the FEC solver with an
+// access violation; duplicates must be ignored before Wirehair.
+TEST(Codec, DuplicateSymbolsAreIgnoredBeforeTheFecSolver) {
+    // This content and order (first symbol, then all symbols again) crashed.
+    std::vector<std::byte> input_data(700);
+    for (std::size_t i = 0; i < input_data.size(); ++i)
+        input_data[i] = static_cast<std::byte>(i * 31);
+    const Encoder encoder(make_test_file_id());
+    auto [packets, manifest] = encoder.encode_chunk(0, input_data, true);
+    ASSERT_GE(packets.size(), 3u);
+    Decoder decoder;
+    (void) decoder.process_packet(packet_span(packets[0]), true);
+    for (const auto &packet : packets)
+        (void) decoder.process_packet(packet_span(packet), true);
+    ASSERT_TRUE(decoder.is_chunk_complete(0));
+    const auto assembled = decoder.assemble_file(1);
+    ASSERT_TRUE(assembled.has_value());
+    EXPECT_EQ(*assembled, input_data);
+
+    ChunkDecoder chunk(0, manifest.chunk_size, manifest.N, manifest.T);
+    const auto payload = [&](const Packet &packet) {
+        return std::span<const std::byte>(packet.bytes).subspan(HEADER_SIZE_V2, SYMBOL_SIZE_BYTES);
+    };
+    uint32_t first_esi = 0;
+    std::memcpy(&first_esi, packets[0].bytes.data() + ESI_OFF, sizeof(first_esi));
+    EXPECT_FALSE(chunk.add_packet(first_esi, payload(packets[0])));
+    EXPECT_FALSE(chunk.add_packet(first_esi, payload(packets[0])));
+    EXPECT_EQ(chunk.packets_received(), 1u);
+}

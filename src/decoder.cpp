@@ -85,7 +85,8 @@ ChunkDecoder::ChunkDecoder(ChunkDecoder &&other) noexcept
       , codec_(other.codec_)
       , decoded_(other.decoded_)
       , packets_received_(other.packets_received_)
-      , decoded_data_(std::move(other.decoded_data_)) {
+      , decoded_data_(std::move(other.decoded_data_))
+      , received_esis_(std::move(other.received_esis_)) {
     other.codec_ = nullptr;
 }
 
@@ -102,6 +103,7 @@ ChunkDecoder &ChunkDecoder::operator=(ChunkDecoder &&other) noexcept {
         decoded_ = other.decoded_;
         packets_received_ = other.packets_received_;
         decoded_data_ = std::move(other.decoded_data_);
+        received_esis_ = std::move(other.received_esis_);
         other.codec_ = nullptr;
     }
     return *this;
@@ -116,6 +118,9 @@ bool ChunkDecoder::add_packet(const uint32_t esi, const std::span<const std::byt
         throw std::runtime_error("codec is null");
     }
 
+    if (!received_esis_.insert(esi).second) {
+        return false;
+    }
     ++packets_received_;
 
     const auto *payloadData = reinterpret_cast<const uint8_t *>(payload.data());
