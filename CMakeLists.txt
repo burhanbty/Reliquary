@@ -249,6 +249,11 @@ if (BUILD_TESTS)
     add_subdirectory(tests)
 endif ()
 
+option(RELIQUARY_BUILD_FUZZERS "Build libFuzzer targets (separate build directory, see fuzz/README.md)" OFF)
+if (RELIQUARY_BUILD_FUZZERS)
+    add_subdirectory(fuzz)
+endif ()
+
 include(GNUInstallDirs)
 
 install(TARGETS media_storage_lib

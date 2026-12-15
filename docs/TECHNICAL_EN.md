@@ -874,11 +874,17 @@ Reliquary/
 
 ## Testing
 
-The current Windows test build discovers and passes **500/500 tests**:
+Configure with `-DBUILD_TESTS=ON` and run the whole suite (about 720 tests,
+including CLI and GUI end-to-end flows; CI runs it on every push and pull
+request):
 
 ```powershell
 ctest --test-dir build -C Release --output-on-failure
 ```
+
+`FuzzSmoke.*` feeds random and mutated inputs to every untrusted-input
+parser; coverage-guided libFuzzer builds are described in
+[fuzz/README.md](../fuzz/README.md).
 
 Coverage includes:
 

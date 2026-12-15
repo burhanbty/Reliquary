@@ -38,6 +38,8 @@ add_executable(media_storage_tests
         test_random_file_id.cpp
         test_video_codec_support.cpp
         test_password_input.cpp
+        test_fuzz_smoke.cpp
+        "${CMAKE_SOURCE_DIR}/fuzz/fuzz_targets.cpp"
         "${CMAKE_SOURCE_DIR}/src/video_set_cli.cpp"
 )
 reliquary_use_utf8_code_page(media_storage_tests)
@@ -51,6 +53,7 @@ target_link_libraries(media_storage_tests PRIVATE
 
 target_include_directories(media_storage_tests PRIVATE
         "${CMAKE_SOURCE_DIR}/src"
+        "${CMAKE_SOURCE_DIR}/fuzz"
 )
 target_compile_definitions(media_storage_tests PRIVATE
         VIDSTOREX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
