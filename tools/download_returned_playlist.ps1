@@ -43,7 +43,7 @@ function Invoke-ReturnedDownload {
     )
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
     $commonArgs = @(
-        '--no-part', '--restrict-filenames', '--write-info-json',
+        '--part', '--restrict-filenames', '--write-info-json',
         '--output', $OutputTemplate
     ) + $cookieArgs
     & $ytDlp.Source @commonArgs '--format' $h264Format $Url

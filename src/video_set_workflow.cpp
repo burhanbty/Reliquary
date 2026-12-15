@@ -1081,7 +1081,11 @@ std::vector<std::string> ytdlp_arguments(
         throw std::invalid_argument("enter a valid YouTube playlist URL");
     const auto output = returned_directory /
         std::filesystem::path("%(title)s [%(id)s].%(ext)s");
-    return {"--newline", "--no-part", "--format",
+    // --part (yt-dlp's default, stated explicitly): an interrupted download
+    // stays in a .part file that the next run resumes. With --no-part it was
+    // left under the final name, and because returned/ is reused, a rerun
+    // could take the truncated video as "already downloaded".
+    return {"--newline", "--part", "--format",
             std::string(kYtDlpFormatSelector), "--output",
             output.string(), std::string(playlist_url)};
 }

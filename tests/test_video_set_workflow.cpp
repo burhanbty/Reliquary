@@ -163,6 +163,10 @@ TEST(VideoSetWorkflow, YtDlpArgumentsAreShellFreeAndPreserveUrlAndTemplate) {
     EXPECT_NE(args[5].find("%(title)s [%(id)s].%(ext)s"),
               std::string::npos);
     EXPECT_EQ(args.back(), url);
+    // Interrupted downloads must stay in resumable .part files, never under
+    // the final name where a rerun would skip them as complete.
+    EXPECT_NE(std::find(args.begin(), args.end(), "--part"), args.end());
+    EXPECT_EQ(std::find(args.begin(), args.end(), "--no-part"), args.end());
     for (const auto &argument : args) {
         EXPECT_EQ(argument.find("--cookies"), std::string::npos);
         EXPECT_EQ(argument.find("powershell"), std::string::npos);
