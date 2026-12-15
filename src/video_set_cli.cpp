@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -233,6 +234,9 @@ private:
 struct Candidate {
     std::filesystem::path video;
     PartEnvelopeV1 envelope;
+    // Verified logical payload kept from the scan, or empty when the scan
+    // discarded it. Recovery reuses it instead of decoding the video again.
+    std::filesystem::path payload;
 };
 
 std::string lower(std::string value) {
@@ -663,7 +667,8 @@ std::vector<Candidate> scan_candidates(const std::vector<std::filesystem::path> 
                                        const std::string &password,
                                        std::vector<std::filesystem::path> &corrupt_videos,
                                        std::vector<UnsupportedVideo> &unsupported_videos,
-                                       const ProgressReporter *progress = nullptr) {
+                                       const ProgressReporter *progress = nullptr,
+                                       const bool keep_payloads = false) {
     std::vector<Candidate> candidates;
     std::size_t ordinal = 0;
     for (const auto &video : videos) {
@@ -719,8 +724,12 @@ std::vector<Candidate> scan_candidates(const std::vector<std::filesystem::path> 
             std::error_code ignored; std::filesystem::remove(payload, ignored);
             continue;
         }
-        candidates.push_back({video, envelope});
-        std::error_code ignored; std::filesystem::remove(payload, ignored);
+        if (keep_payloads) {
+            candidates.push_back({video, envelope, payload});
+        } else {
+            candidates.push_back({video, envelope});
+            std::error_code ignored; std::filesystem::remove(payload, ignored);
+        }
         if (progress) progress->emit({
             .phase = "reading_metadata",
             .message = "Checking embedded Video Set information",
@@ -1214,8 +1223,26 @@ int do_recover(const Options &options) {
     const auto temporary = unique_scan_directory(output);
     std::vector<std::filesystem::path> unreadable;
     std::vector<UnsupportedVideo> unsupported;
+    // Scanning already decodes every video in full. Keeping those verified
+    // payloads lets recovery skip a second decode of each part (the most
+    // expensive step), at the cost of holding them on disk until they are
+    // written. Do that only when the output disk can hold, with margin, the
+    // payloads plus the recovered file; both are bounded by the video bytes.
+    uint64_t video_bytes = 0;
+    for (const auto &video : videos) {
+        std::error_code size_error;
+        const auto size = std::filesystem::file_size(video, size_error);
+        if (!size_error) video_bytes += size;
+    }
+    std::error_code space_error;
+    const auto space = std::filesystem::space(output, space_error);
+    constexpr uint64_t reuse_margin_bytes = 1ull << 30;
+    const bool reuse_scan_payloads = !space_error &&
+        video_bytes <= (std::numeric_limits<uint64_t>::max() - reuse_margin_bytes) / 2 &&
+        space.available >= 2 * video_bytes + reuse_margin_bytes;
     const auto candidates = scan_candidates(
-        videos, temporary, options.password, unreadable, unsupported, &progress);
+        videos, temporary, options.password, unreadable, unsupported, &progress,
+        reuse_scan_payloads);
     if (!unsupported.empty())
         std::cout << "Unsupported codec videos: " << unsupported.size() << "\n";
     std::map<std::string, std::vector<Candidate>> groups;
@@ -1330,9 +1357,13 @@ int do_recover(const Options &options) {
                            .progress_current = recovered_bytes,
                            .progress_total = plan.original_file_size,
                            .determinate = plan.original_file_size != 0});
-            const auto payload = temporary / ("recover-" + set_id.substr(0, 8) + '-' + std::to_string(index) + ".payload");
-            if (!decode_video(chosen.at(index).video, payload, options.password)) {
-                corrupt_indices.push_back(index); break;
+            const auto &pick = chosen.at(index);
+            std::filesystem::path payload = pick.payload;
+            if (payload.empty() || !std::filesystem::is_regular_file(payload)) {
+                payload = temporary / ("recover-" + set_id.substr(0, 8) + '-' + std::to_string(index) + ".payload");
+                if (!decode_video(pick.video, payload, options.password)) {
+                    corrupt_indices.push_back(index); break;
+                }
             }
             PartEnvelopeV1 actual; std::string error;
             if (!verify_logical_payload(payload, &actual, &error) ||
