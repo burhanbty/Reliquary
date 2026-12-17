@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "installer" (paste into the SignPath project).
+  Input: the GitHub artifact "signing-input-installer" uploaded by
+  .github/workflows/release.yml. The installer is compiled from a staging tree
+  whose own binaries were already signed with the "binaries" configuration,
+  because SignPath cannot sign files inside an Inno Setup installer.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Reliquary-Setup-v${version}-x64.exe" product-name="Reliquary" product-version="${version}">
+      <authenticode-sign hash-algorithm="sha256" description="Reliquary Setup" description-url="https://github.com/burhanbty/Reliquary" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

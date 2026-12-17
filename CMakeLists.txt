@@ -132,6 +132,26 @@ if (BUILD_GUI)
         target_sources(media_storage_gui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/Reliquary.rc")
     endif ()
 endif ()
+if (WIN32)
+    # Code signing (SignPath Foundation) requires product metadata on every
+    # signed binary, not only on the GUI.
+    enable_language(RC)
+    set(RELIQUARY_RC_FILETYPE VFT_APP)
+    set(RELIQUARY_RC_DESCRIPTION "Reliquary command-line helper")
+    set(RELIQUARY_RC_INTERNAL_NAME media_storage)
+    set(RELIQUARY_RC_ORIGINAL_FILENAME media_storage.exe)
+    configure_file(packaging/windows/version.rc.in
+            "${CMAKE_CURRENT_BINARY_DIR}/media_storage_cli.rc" @ONLY)
+    target_sources(media_storage PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/media_storage_cli.rc")
+    if (NOT MEDIA_STORAGE_STATIC_BINARIES)
+        set(RELIQUARY_RC_FILETYPE VFT_DLL)
+        set(RELIQUARY_RC_DESCRIPTION "Reliquary storage library")
+        set(RELIQUARY_RC_ORIGINAL_FILENAME media_storage.dll)
+        configure_file(packaging/windows/version.rc.in
+                "${CMAKE_CURRENT_BINARY_DIR}/media_storage_lib.rc" @ONLY)
+        target_sources(media_storage_lib PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/media_storage_lib.rc")
+    endif ()
+endif ()
 add_subdirectory(src)
 
 target_link_libraries(media_storage_core PUBLIC ${CORE_LINK_LIBS})

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "binaries" (paste into the SignPath project).
+  Input: the GitHub artifact "signing-input-binaries" uploaded by
+  .github/workflows/release.yml, which holds only Reliquary's own binaries.
+  Third-party DLLs (Qt, FFmpeg, libsodium, ...) and yt-dlp.exe are never sent.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="Reliquary" product-version="${version}" original-filename="${file.name}">
+      <include path="Reliquary.exe" />
+      <include path="media_storage.exe" />
+      <include path="media_storage.dll" />
+      <for-each>
+        <authenticode-sign hash-algorithm="sha256" description="Reliquary" description-url="https://github.com/burhanbty/Reliquary" />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

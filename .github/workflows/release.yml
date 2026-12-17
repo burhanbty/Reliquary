@@ -1,0 +1,380 @@
+name: Release
+
+# Builds the Windows x64 release (portable ZIP + Inno Setup installer) from a
+# v* tag and, when SignPath is configured, has Reliquary's own binaries and the
+# installer signed by SignPath Foundation. A tag push creates or updates a DRAFT
+# GitHub release only; publishing stays a manual decision. See docs/CODE_SIGNING.md.
+#
+# Signing is skipped (the workflow still produces unsigned artifacts) until the
+# repository has the secret SIGNPATH_API_TOKEN and the variable
+# SIGNPATH_ORGANIZATION_ID.
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: 'Submit to SignPath (when configured)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.cache/vcpkg,read'
+  # Reviewed yt-dlp bundle; must match packaging/windows/audit-licenses.ps1.
+  YTDLP_URL: 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe'
+  YTDLP_SHA256: '4ECF269CF8D492DF9A1E5C8B52658A2B531BB18CB7739045229707FA3D8C76B6'
+
+jobs:
+  build:
+    name: Build and sign (Windows x64)
+    # SignPath origin verification requires GitHub-hosted runners.
+    runs-on: windows-2022
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: read   # SignPath reads the uploaded workflow artifacts
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signed: ${{ steps.signing.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(media_storage VERSION ([0-9.]+)').Groups[1].Value
+          if (-not $version) { throw 'Cannot read the project version from CMakeLists.txt' }
+          $manifest = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'version-string'
+          if ($manifest -ne $version) { throw "vcpkg.json version $manifest differs from CMake version $version" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match project version v$version"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Decide whether to sign
+        id: signing
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          REQUESTED: ${{ github.event_name != 'workflow_dispatch' || inputs.sign }}
+        run: |
+          $enabled = $env:REQUESTED -eq 'true' -and [bool]$env:SIGNPATH_API_TOKEN -and [bool]$env:SIGNPATH_ORGANIZATION_ID
+          if (-not $enabled) { Write-Output '::warning::SignPath is not configured or signing was not requested; building UNSIGNED artifacts.' }
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      # Restore only: binary archives are written by the Build workflow on
+      # master, so a release never saves anything into the shared cache.
+      - name: Restore vcpkg binary archives
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/vcpkg
+          key: vcpkg-windows-2022-x64-windows-${{ hashFiles('vcpkg.json', '.github/workflows/build.yml') }}
+
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install pkg-config
+        shell: pwsh
+        run: |
+          choco install pkgconfiglite -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'pkg-config installation failed' }
+          pkg-config --version
+
+      - name: Bootstrap vcpkg
+        shell: bash
+        run: |
+          BASELINE=$(awk -F'"' '/builtin-baseline/ {print $4}' vcpkg.json)
+          if [ "$BASELINE" = "REPLACE_WITH_VCPKG_COMMIT_HASH" ]; then
+            echo "::error::vcpkg.json builtin-baseline is unset. Pin it to a real vcpkg commit hash."
+            exit 1
+          fi
+          if [ ! -d "$HOME/vcpkg/.git" ]; then
+            git clone https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
+          fi
+          git -C "$HOME/vcpkg" fetch --depth=1 origin "$BASELINE"
+          git -C "$HOME/vcpkg" checkout "$BASELINE"
+          "$HOME/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          echo "VCPKG_ROOT=$HOME/vcpkg" >> "$GITHUB_ENV"
+
+      # Public build: BUILD_TESTS=OFF keeps test hooks out of shipped binaries.
+      # The test suite for the same commit runs in the Build workflow.
+      - name: Configure
+        shell: bash
+        run: |
+          mkdir -p .cache/vcpkg
+          "$VCPKG_ROOT/vcpkg" install --triplet=x64-windows \
+            --x-install-root="$PWD/build/vcpkg_installed" --x-feature=gui
+          cmake -B build -S . -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-windows \
+            -DVCPKG_MANIFEST_MODE=ON \
+            -DVCPKG_MANIFEST_FEATURES=gui \
+            -DMEDIA_STORAGE_STATIC_BINARIES=OFF \
+            -DBUILD_GUI=ON \
+            -DBUILD_TESTS=OFF \
+            -DRELIQUARY_WINDOWS_ICON="$PWD/assets/windows/reliquary.ico"
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --parallel
+
+      - name: Fetch reviewed yt-dlp
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'yt-dlp'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          Invoke-WebRequest -Uri $env:YTDLP_URL -OutFile "$dir/yt-dlp.exe"
+          $hash = (Get-FileHash -LiteralPath "$dir/yt-dlp.exe" -Algorithm SHA256).Hash
+          if ($hash -ne $env:YTDLP_SHA256) { throw "Unreviewed yt-dlp binary: $hash" }
+
+      - name: Stage runtime and audit licenses
+        id: stage
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $redist = Join-Path $env:VCToolsRedistDir 'x64'
+          if (-not (Test-Path -LiteralPath "$redist/Microsoft.VC143.CRT")) { throw "MSVC redistributables not found under $redist" }
+          $triplet = "$PWD/build/vcpkg_installed/x64-windows"
+          $stageName = "Reliquary-$env:VERSION-x64"
+          & packaging/windows/stage-runtime.ps1 -BuildDir build -TripletDir $triplet -RedistDir $redist -StageName $stageName
+          $stage = Join-Path $PWD "release/staging/$stageName"
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/yt-dlp/yt-dlp.exe" -Destination "$stage/yt-dlp.exe"
+          New-Item -ItemType Directory -Path "$stage/translations" -Force | Out-Null
+          Copy-Item -LiteralPath build/vidstorex_tr.qm -Destination "$stage/translations/vidstorex_tr.qm"
+          & packaging/windows/audit-licenses.ps1 -StageDir $stage -TripletDir $triplet |
+            ConvertTo-Json -Depth 6 | Set-Content release/validation/license-audit.json
+          python packaging/windows/validate-pe.py "$stage/Reliquary.exe" --icon assets/windows/reliquary.ico --amd64 > release/validation/pe-app.json
+          if ($LASTEXITCODE -ne 0) { throw 'PE/icon audit failed' }
+          foreach ($name in 'Reliquary.exe', 'media_storage.exe', 'media_storage.dll') {
+            $info = (Get-Item -LiteralPath "$stage/$name").VersionInfo
+            if ($info.ProductName -ne 'Reliquary' -or $info.ProductVersion -ne $env:VERSION -or $info.OriginalFilename -ne $name) {
+              throw "VERSIONINFO mismatch in ${name}: $($info.ProductName) $($info.ProductVersion) $($info.OriginalFilename)"
+            }
+          }
+          $bad = @(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Extension -in '.pdb', '.obj', '.lib', '.exp', '.dpapi' -or $_.Name -match '^(Qt6.*d\.dll|youtube_oauth_client\.json|youtube_sync_state\.json|cookies\.txt|job_state\.json)$' })
+          if ($bad.Count) { throw "Forbidden staging file: $($bad.Name -join ', ')" }
+          & packaging/windows/run-isolated.ps1 -Executable "$stage/Reliquary.exe" -Arguments '--smoke-test' -LogRoot "$env:RUNNER_TEMP/smoke-unsigned"
+          & packaging/windows/run-isolated.ps1 -Executable "$stage/yt-dlp.exe" -Arguments '--version' -LogRoot "$env:RUNNER_TEMP/smoke-ytdlp"
+          "dir=$stage" >> $env:GITHUB_OUTPUT
+
+      # ---- Signing round 1: Reliquary's own binaries (before packaging) ----
+      # Only these three files go to SignPath; third-party DLLs and yt-dlp.exe
+      # keep their upstream signature status.
+      - name: Collect binaries for signing
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          STAGE: ${{ steps.stage.outputs.dir }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'signing-input-binaries'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          Copy-Item -LiteralPath "$env:STAGE/Reliquary.exe", "$env:STAGE/media_storage.exe", "$env:STAGE/media_storage.dll" -Destination $dir
+
+      - name: Upload binaries for signing
+        id: upload-binaries
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: signing-input-binaries
+          path: ${{ runner.temp }}/signing-input-binaries/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Sign binaries with SignPath
+        if: steps.signing.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Reliquary' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_BINARIES_CONFIGURATION_SLUG || 'binaries' }}
+          github-artifact-id: ${{ steps.upload-binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          # Release signing needs a manual approval in SignPath.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ runner.temp }}/signed-binaries
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+
+      - name: Put signed binaries into the staging tree
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          STAGE: ${{ steps.stage.outputs.dir }}
+        run: |
+          foreach ($name in 'Reliquary.exe', 'media_storage.exe', 'media_storage.dll') {
+            $signed = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/signed-binaries" -Recurse -File -Filter $name | Select-Object -First 1
+            if (-not $signed) { throw "SignPath did not return $name" }
+            $signature = Get-AuthenticodeSignature -LiteralPath $signed.FullName
+            if ($signature.Status -ne 'Valid') { throw "${name}: signature status $($signature.Status)" }
+            Write-Output "${name}: $($signature.SignerCertificate.Subject)"
+            Copy-Item -LiteralPath $signed.FullName -Destination "$env:STAGE/$name" -Force
+          }
+          & packaging/windows/run-isolated.ps1 -Executable "$env:STAGE/Reliquary.exe" -Arguments '--smoke-test' -LogRoot "$env:RUNNER_TEMP/smoke-signed"
+
+      # ---- Packaging: portable ZIP and installer from the same tree ----
+      - name: Build portable ZIP and installer
+        id: package
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          STAGE: ${{ steps.stage.outputs.dir }}
+        run: |
+          $iscc = $null
+          foreach ($candidate in @("${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe", "$env:ProgramFiles/Inno Setup 6/ISCC.exe")) {
+            if (-not $iscc -and (Test-Path -LiteralPath $candidate)) { $iscc = $candidate }
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+            $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          }
+          if (((& $iscc /? 2>&1) -join "`n") -notmatch 'Inno Setup 6') { throw 'ISCC is not Inno Setup 6' }
+          $out = Join-Path $env:RUNNER_TEMP 'package'
+          New-Item -ItemType Directory -Path "$out/zip/Reliquary" -Force | Out-Null
+          Copy-Item -Path "$env:STAGE/*" -Destination "$out/zip/Reliquary" -Recurse
+          $zipName = "Reliquary-v$env:VERSION-portable-x64.zip"
+          $setupName = "Reliquary-Setup-v$env:VERSION-x64.exe"
+          Compress-Archive -LiteralPath "$out/zip/Reliquary" -DestinationPath "$out/$zipName" -CompressionLevel Optimal
+          $icon = Join-Path $PWD 'assets/windows/reliquary.ico'
+          & $iscc "/DAppVersion=$env:VERSION" "/DStageDir=$env:STAGE" "/DOutputPath=$out" "/DIconFile=$icon" packaging/windows/Reliquary.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          python packaging/windows/validate-pe.py "$out/$setupName" --icon $icon > release/validation/pe-installer.json
+          if ($LASTEXITCODE -ne 0) { throw 'Installer icon audit failed' }
+          Get-ChildItem -LiteralPath $env:STAGE -Recurse -File | Sort-Object FullName | ForEach-Object {
+            '{0}  {1}  {2}' -f (Get-FileHash -LiteralPath $_.FullName).Hash, $_.Length, [IO.Path]::GetRelativePath($env:STAGE, $_.FullName)
+          } | Set-Content "$out/release-manifest.txt" -Encoding utf8
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/signing-input-installer" -Force | Out-Null
+          Copy-Item -LiteralPath "$out/$setupName" -Destination "$env:RUNNER_TEMP/signing-input-installer"
+          "dir=$out" >> $env:GITHUB_OUTPUT
+          "setup=$setupName" >> $env:GITHUB_OUTPUT
+          "zip=$zipName" >> $env:GITHUB_OUTPUT
+
+      # ---- Signing round 2: the installer (its payload is already signed) ----
+      - name: Upload installer for signing
+        id: upload-installer
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: signing-input-installer
+          path: ${{ runner.temp }}/signing-input-installer/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Sign installer with SignPath
+        if: steps.signing.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Reliquary' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_CONFIGURATION_SLUG || 'installer' }}
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ runner.temp }}/signed-installer
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+
+      - name: Put signed installer into the package
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          OUT: ${{ steps.package.outputs.dir }}
+          SETUP: ${{ steps.package.outputs.setup }}
+        run: |
+          $signed = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/signed-installer" -Recurse -File -Filter $env:SETUP | Select-Object -First 1
+          if (-not $signed) { throw "SignPath did not return $env:SETUP" }
+          $signature = Get-AuthenticodeSignature -LiteralPath $signed.FullName
+          if ($signature.Status -ne 'Valid') { throw "Installer signature status $($signature.Status)" }
+          Write-Output "${env:SETUP}: $($signature.SignerCertificate.Subject)"
+          Copy-Item -LiteralPath $signed.FullName -Destination "$env:OUT/$env:SETUP" -Force
+
+      - name: Collect release files
+        shell: pwsh
+        env:
+          OUT: ${{ steps.package.outputs.dir }}
+          SETUP: ${{ steps.package.outputs.setup }}
+          ZIP: ${{ steps.package.outputs.zip }}
+          SIGNED: ${{ steps.signing.outputs.enabled }}
+        run: |
+          $dist = Join-Path $env:RUNNER_TEMP 'dist'
+          New-Item -ItemType Directory -Path $dist -Force | Out-Null
+          Copy-Item -LiteralPath "$env:OUT/$env:SETUP", "$env:OUT/$env:ZIP", "$env:OUT/release-manifest.txt" -Destination $dist
+          @($env:SETUP, $env:ZIP) | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath "$dist/$_").Hash, $_ } |
+            Set-Content "$dist/SHA256SUMS.txt" -Encoding ascii
+          Get-Content "$dist/SHA256SUMS.txt"
+          $state = if ($env:SIGNED -eq 'true') { 'SIGNED' } else { 'UNSIGNED' }
+          "HEAD=$env:GITHUB_SHA`nRun=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID`n$state" |
+            Set-Content "$env:RUNNER_TEMP/build-info.txt"
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/build-info.txt", release/validation/license-audit.json -Destination $dist
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Reliquary-v${{ steps.version.outputs.version }}-windows-x64
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+
+  draft-release:
+    name: Draft GitHub release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Reliquary-v${{ needs.build.outputs.version }}-windows-x64
+          path: dist
+
+      # Creates or refreshes a DRAFT only. A release that is already published
+      # is never modified; publishing remains a manual step.
+      - name: Create or update draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SIGNED: ${{ needs.build.outputs.signed }}
+        run: |
+          set -euo pipefail
+          files=(dist/Reliquary-Setup-v"$VERSION"-x64.exe dist/Reliquary-v"$VERSION"-portable-x64.zip dist/SHA256SUMS.txt)
+          if [ "$SIGNED" = "true" ]; then
+            signing="Windows binaries and the installer are signed. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [code signing policy](https://github.com/$GH_REPO#code-signing-policy)."
+          else
+            signing="**UNSIGNED build.** Windows SmartScreen may warn about an unknown publisher."
+          fi
+          printf 'Reliquary %s\n\n%s\n\nSHA-256 checksums are in SHA256SUMS.txt.\n' "$VERSION" "$signing" > notes.md
+          if state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$state" = "true" ]; then
+              gh release upload "$TAG" "${files[@]}" --clobber
+              echo "Updated draft release $TAG"
+            else
+              echo "::warning::Release $TAG is already published; it was left untouched. Signed files are in the workflow artifact."
+            fi
+          else
+            gh release create "$TAG" "${files[@]}" --draft --verify-tag --title "Reliquary $VERSION" --notes-file notes.md
+            echo "Created draft release $TAG"
+          fi

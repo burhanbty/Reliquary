@@ -40,7 +40,7 @@ flowchart LR
 
 ## Download
 
-Windows x64 installer and portable ZIP are on the [Releases](https://github.com/burhanbty/Reliquary/releases/latest) page: `Reliquary-Setup-v1.5.2-x64.exe` and `Reliquary-v1.5.2-portable-x64.zip`. Verify them with `SHA256SUMS.txt`. The packages are unsigned, so Windows SmartScreen may show a warning.
+Windows x64 installer and portable ZIP are on the [Releases](https://github.com/burhanbty/Reliquary/releases/latest) page: `Reliquary-Setup-v1.5.2-x64.exe` and `Reliquary-v1.5.2-portable-x64.zip`. Verify them with `SHA256SUMS.txt`. The 1.5.2 packages are unsigned, so Windows SmartScreen may show a warning; see the [code signing policy](#code-signing-policy).
 
 ## Why?
 
@@ -117,6 +117,18 @@ YouTube is not a guaranteed storage service. It re-encodes videos and its behavi
 ## Technical reference
 
 Encoding modes, the Fast Local format, YouTube Test Lab and Capacity Lab, benchmarks, all CLI options, the C API and the test suite are documented in the [technical reference](docs/TECHNICAL_EN.md).
+
+## Code signing policy
+
+Reliquary is applying to the free [SignPath Foundation](https://signpath.org) program for open-source code signing. Once approved, Windows releases will carry:
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Only Reliquary's own files, built by GitHub Actions from this repository, are signed: `Reliquary.exe`, `media_storage.exe`, `media_storage.dll` and the installer. Third-party files such as Qt, FFmpeg and yt-dlp keep their publishers' signature status.
+- Committers and reviewers / Approvers: [Burhan Talha Yazıcı (@burhanbty)](https://github.com/burhanbty). Every signing request is approved manually.
+- Privacy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. YouTube sign-in, uploads and downloads happen only when the user starts them.
+
+How signatures are produced and verified: [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 
 ## Credits and license
 

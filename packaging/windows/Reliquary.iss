@@ -20,6 +20,13 @@ AppVerName=Reliquary {#AppVersion}
 AppPublisher=Burhan Talha Yazıcı / BTY
 AppPublisherURL=https://www.linkedin.com/in/burhanbty
 AppSupportURL=https://github.com/burhanbty/Reliquary
+; Code signing (SignPath Foundation) checks the installer's product metadata.
+VersionInfoVersion={#AppVersion}.0
+VersionInfoCompany=BTY
+VersionInfoDescription=Reliquary Setup
+VersionInfoProductName=Reliquary
+VersionInfoProductVersion={#AppVersion}.0
+VersionInfoProductTextVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\Reliquary
 DefaultGroupName=Reliquary
 PrivilegesRequired=lowest

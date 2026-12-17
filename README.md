@@ -40,7 +40,7 @@ flowchart LR
 
 ## İndir
 
-Windows x64 için hazır installer ve portable ZIP [Releases](https://github.com/burhanbty/Reliquary/releases/latest) sayfasında: `Reliquary-Setup-v1.5.2-x64.exe` ve `Reliquary-v1.5.2-portable-x64.zip`. Bütünlüğü `SHA256SUMS.txt` ile doğrulayabilirsiniz. Paketler imzasız olduğu için Windows SmartScreen uyarı verebilir.
+Windows x64 için hazır installer ve portable ZIP [Releases](https://github.com/burhanbty/Reliquary/releases/latest) sayfasında: `Reliquary-Setup-v1.5.2-x64.exe` ve `Reliquary-v1.5.2-portable-x64.zip`. Bütünlüğü `SHA256SUMS.txt` ile doğrulayabilirsiniz. 1.5.2 paketleri imzasız olduğu için Windows SmartScreen uyarı verebilir; imzalama için [Code signing policy](#code-signing-policy) bölümüne bakın.
 
 ## Neden?
 
@@ -119,6 +119,18 @@ build\Release\media_storage.exe decode output.mkv restored.rar
 ## Sınırlamalar
 
 YouTube garanti verilmiş bir depolama servisi değil. Videoları yeniden kodluyor ve davranışı zamanla değişebilir. Hiçbir profil gelecekteki platform değişikliklerine karşı kesin garanti vermiyor. Resilient videolar kaynak dosyadan epey büyük olabilir, Video Set v1'de parçalar arası ortak parity yok ve proje şu an Windows odaklı. Kısacası: önemli dosyalar için Reliquary'nin yanında ayrı bir yedek bulundurun ve kurtarmadan sonra SHA-256'yı kontrol etmeyi atlamayın.
+
+## Code signing policy
+
+Windows sürümlerinin imzalanması için [SignPath Foundation](https://signpath.org) ücretsiz açık kaynak programına başvuru hazırlanıyor. İmza onaylandıktan sonra yayımlanan paketlerde şu geçerli olacak:
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Yalnızca bu depodaki kaynaktan GitHub Actions ile derlenen Reliquary dosyaları imzalanır: `Reliquary.exe`, `media_storage.exe`, `media_storage.dll` ve kurulum programı. Qt, FFmpeg, yt-dlp gibi üçüncü taraf dosyalar kendi yayıncılarının imza durumunu korur.
+- Committers and reviewers / Approvers: [Burhan Talha Yazıcı (@burhanbty)](https://github.com/burhanbty). Her imza isteği elle onaylanır.
+- Gizlilik: Bu program, kullanıcı ya da programı kuran/çalıştıran kişi özellikle istemedikçe başka ağ sistemlerine bilgi aktarmaz. YouTube'a bağlanma, yükleme ve indirme yalnızca kullanıcının başlattığı işlemlerde yapılır.
+
+İmzanın nasıl üretildiği ve doğrulandığı: [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 
 ## Kaynak ve lisans
 
