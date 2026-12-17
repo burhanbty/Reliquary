@@ -11,6 +11,7 @@ foreach($record in $noticeSources){
 $rows=@(
 'qtbase|6.10.3|LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only; bundled notices|Qt6*.dll;generic/*.dll;imageformats/*.dll;networkinformation/*.dll;platforms/*.dll;styles/*.dll;tls/*.dll',
 'ffmpeg|8.1.1#1|GPL-2.0-or-later (x264 enabled)|avcodec-62.dll;avformat-62.dll;avutil-60.dll;swscale-9.dll;swresample-6.dll',
+'dav1d|1.5.3|BSD-2-Clause|dav1d.dll',
 'x264|0.164.3108#2|GPL-2.0-or-later|libx264-164.dll',
 'libsodium|1.0.22|ISC|libsodium.dll',
 'brotli|1.2.0|MIT|brotlicommon.dll;brotlidec.dll',
