@@ -1,4 +1,5 @@
 #include "video_set.h"
+#include "json.h"
 
 #include "configuration.h"
 #include "safe_output.h"
@@ -147,27 +148,8 @@ Sha256Digest digest_from_hex(const std::string &hex) {
     return result;
 }
 
-std::string json_escape(const std::string &value) {
-    std::ostringstream out;
-    for (const unsigned char c : value) {
-        switch (c) {
-            case '"': out << "\\\""; break;
-            case '\\': out << "\\\\"; break;
-            case '\n': out << "\\n"; break;
-            case '\r': out << "\\r"; break;
-            case '\t': out << "\\t"; break;
-            default:
-                if (c < 0x20) out << "\\u" << std::hex << std::setw(4)
-                                  << std::setfill('0') << static_cast<int>(c)
-                                  << std::dec;
-                else out << static_cast<char>(c);
-        }
-    }
-    return out.str();
-}
-
 std::string q(const std::string &value) {
-    return "\"" + json_escape(value) + "\"";
+    return json::quote(value);
 }
 
 std::string canonical_descriptor(const SetPlan &plan) {
@@ -234,120 +216,53 @@ uint64_t estimate_output_bytes(const double duration_seconds) {
     return static_cast<uint64_t>(std::ceil(value));
 }
 
-std::optional<std::string> json_string_after(const std::string &json,
-                                              const std::string &key,
-                                              const std::size_t start = 0) {
-    const std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle, start);
-    if (pos == std::string::npos) return std::nullopt;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return std::nullopt;
-    pos = json.find_first_not_of(" \t\r\n", pos + 1);
-    if (pos == std::string::npos || json[pos] != '"') return std::nullopt;
-    ++pos;
-    std::string out;
-    while (pos < json.size()) {
-        const char c = json[pos++];
-        if (c == '"') return out;
-        if (c != '\\') { out.push_back(c); continue; }
-        if (pos >= json.size()) throw std::runtime_error("invalid JSON string escape");
-        const char e = json[pos++];
-        switch (e) {
-            case '"': out.push_back('"'); break;
-            case '\\': out.push_back('\\'); break;
-            case '/': out.push_back('/'); break;
-            case 'b': out.push_back('\b'); break;
-            case 'f': out.push_back('\f'); break;
-            case 'n': out.push_back('\n'); break;
-            case 'r': out.push_back('\r'); break;
-            case 't': out.push_back('\t'); break;
-            default: throw std::runtime_error("unsupported JSON escape");
-        }
-    }
-    throw std::runtime_error("unterminated JSON string");
-}
-
-std::optional<uint64_t> json_u64_after(const std::string &json,
-                                       const std::string &key,
-                                       const std::size_t start = 0) {
-    const std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle, start);
-    if (pos == std::string::npos) return std::nullopt;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return std::nullopt;
-    pos = json.find_first_not_of(" \t\r\n", pos + 1);
-    if (pos == std::string::npos) return std::nullopt;
-    bool quoted = json[pos] == '"';
-    if (quoted) ++pos;
-    const auto begin = pos;
-    while (pos < json.size() && std::isdigit(static_cast<unsigned char>(json[pos]))) ++pos;
-    if (begin == pos || (quoted && (pos >= json.size() || json[pos] != '"')))
-        throw std::runtime_error("invalid unsigned manifest field: " + key);
-    uint64_t result = 0;
-    const auto conversion = std::from_chars(json.data() + begin, json.data() + pos, result);
-    if (conversion.ec != std::errc{} || conversion.ptr != json.data() + pos)
-        throw std::runtime_error("manifest integer overflow: " + key);
-    return result;
-}
-
-std::optional<double> json_double_after(const std::string &json,
-                                        const std::string &key,
-                                        const std::size_t start = 0) {
-    const std::string needle = "\"" + key + "\"";
-    auto pos = json.find(needle, start);
-    if (pos == std::string::npos) return std::nullopt;
-    pos = json.find(':', pos + needle.size());
-    if (pos == std::string::npos) return std::nullopt;
-    pos = json.find_first_not_of(" \t\r\n", pos + 1);
-    if (pos == std::string::npos) return std::nullopt;
-    char *end = nullptr;
-    const double value = std::strtod(json.c_str() + pos, &end);
-    if (end == json.c_str() + pos || !std::isfinite(value))
-        throw std::runtime_error("invalid manifest number: " + key);
-    return value;
-}
-
-std::string require_string(const std::string &json, const std::string &key,
-                           const std::size_t start = 0) {
-    auto value = json_string_after(json, key, start);
-    if (!value) throw std::runtime_error("missing manifest field: " + key);
+// Manifest fields, read through the strict shared JSON reader. The messages
+// keep the wording of the earlier manifest reader.
+const json::Value &manifest_field(const json::Value &object, const char *key) {
+    const auto *value = object.find(key);
+    if (!value) throw std::runtime_error(std::string("missing manifest field: ") + key);
     return *value;
 }
 
-uint64_t require_u64(const std::string &json, const std::string &key,
-                     const std::size_t start = 0) {
-    auto value = json_u64_after(json, key, start);
-    if (!value) throw std::runtime_error("missing manifest field: " + key);
-    return *value;
+std::string require_string(const json::Value &object, const char *key) {
+    const auto &value = manifest_field(object, key);
+    if (!value.is_string())
+        throw std::runtime_error(std::string("invalid manifest string field: ") + key);
+    return value.string();
 }
 
-std::vector<std::pair<std::size_t, std::size_t>> part_object_ranges(
-    const std::string &json) {
-    const auto parts_key = json.find("\"parts\"");
-    if (parts_key == std::string::npos) throw std::runtime_error("missing manifest parts");
-    const auto array = json.find('[', parts_key);
-    if (array == std::string::npos) throw std::runtime_error("invalid manifest parts array");
-    std::vector<std::pair<std::size_t, std::size_t>> ranges;
-    bool in_string = false;
-    bool escaped = false;
-    int depth = 0;
-    std::size_t begin = 0;
-    for (std::size_t i = array + 1; i < json.size(); ++i) {
-        const char c = json[i];
-        if (in_string) {
-            if (escaped) escaped = false;
-            else if (c == '\\') escaped = true;
-            else if (c == '"') in_string = false;
-            continue;
-        }
-        if (c == '"') { in_string = true; continue; }
-        if (c == '{') { if (depth++ == 0) begin = i; }
-        else if (c == '}') {
-            if (depth <= 0) throw std::runtime_error("invalid manifest part object");
-            if (--depth == 0) ranges.emplace_back(begin, i + 1);
-        } else if (c == ']' && depth == 0) return ranges;
+std::optional<std::string> optional_string(const json::Value &object, const char *key) {
+    const auto *value = object.find(key);
+    if (!value || value->is_null()) return std::nullopt;
+    if (!value->is_string())
+        throw std::runtime_error(std::string("invalid manifest string field: ") + key);
+    return value->string();
+}
+
+// Unsigned integers; quoted digits are accepted as the old reader did.
+uint64_t require_u64(const json::Value &object, const char *key) {
+    const auto &value = manifest_field(object, key);
+    try {
+        if (value.is_number()) return value.u64();
+    } catch (const json::Error &) {
+        throw std::runtime_error(std::string("invalid unsigned manifest field: ") + key);
     }
-    throw std::runtime_error("unterminated manifest parts array");
+    if (value.is_string()) {
+        const auto &text = value.string();
+        uint64_t result = 0;
+        const auto parsed = std::from_chars(text.data(), text.data() + text.size(), result);
+        if (!text.empty() && parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size())
+            return result;
+    }
+    throw std::runtime_error(std::string("invalid unsigned manifest field: ") + key);
+}
+
+std::optional<double> optional_double(const json::Value &object, const char *key) {
+    const auto *value = object.find(key);
+    if (!value || value->is_null()) return std::nullopt;
+    if (!value->is_number())
+        throw std::runtime_error(std::string("invalid manifest number: ") + key);
+    return value->number();
 }
 
 void copy_file_range(std::ifstream &input, std::ofstream &output,
@@ -862,47 +777,53 @@ void write_manifest_atomic(const std::filesystem::path &path,
 SetPlan read_manifest(const std::filesystem::path &path) {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("could not open Video Set manifest");
-    std::string json((std::istreambuf_iterator<char>(input)), {});
-    if (require_string(json, "schema") != "vidstorex.video_set")
+    const std::string text((std::istreambuf_iterator<char>(input)), {});
+    const json::Value root = json::parse(text, {.max_depth = 16, .max_bytes = 256u * 1024u * 1024u});
+    if (!root.is_object()) throw std::runtime_error("Video Set manifest is not a JSON object");
+    if (require_string(root, "schema") != "vidstorex.video_set")
         throw std::runtime_error("unsupported manifest schema");
-    if (require_u64(json, "version") != 1)
+    if (require_u64(root, "version") != 1)
         throw std::runtime_error("unsupported Video Set manifest major version");
     SetPlan plan;
-    plan.set_id = id_from_hex(require_string(json, "set_id"));
-    plan.descriptor_hash = digest_from_hex(require_string(json, "descriptor_hash"));
-    const auto original_at = json.find("\"original\"");
-    const auto profile_at = json.find("\"profile\"");
-    const auto split_at = json.find("\"split_policy\"");
-    if (original_at == std::string::npos || profile_at == std::string::npos || split_at == std::string::npos)
+    plan.set_id = id_from_hex(require_string(root, "set_id"));
+    plan.descriptor_hash = digest_from_hex(require_string(root, "descriptor_hash"));
+    const auto *original_section = root.find("original");
+    const auto *profile_section = root.find("profile");
+    const auto *split_section = root.find("split_policy");
+    if (!original_section || !profile_section || !split_section ||
+        !original_section->is_object() || !profile_section->is_object() ||
+        !split_section->is_object())
         throw std::runtime_error("manifest is missing required sections");
-    plan.original_filename = sanitize_filename(require_string(json, "filename", original_at));
-    plan.original_file_size = require_u64(json, "size", original_at);
-    plan.original_file_sha256 = digest_from_hex(require_string(json, "sha256", original_at));
-    plan.profile_name = require_string(json, "name", profile_at);
-    plan.profile = reliability_profile_from_id(static_cast<int>(require_u64(json, "stable_id", profile_at)));
-    plan.block_size = static_cast<int>(require_u64(json, "block_size", profile_at));
-    plan.bits_per_symbol = static_cast<int>(require_u64(json, "bits_per_symbol", profile_at));
-    plan.signal_strength = json_double_after(json, "signal_strength", profile_at).value_or(1.0);
-    plan.repair_percent = json_double_after(json, "repair_percent", profile_at).value_or(5.0);
-    plan.width = static_cast<int>(require_u64(json, "width", profile_at));
-    plan.height = static_cast<int>(require_u64(json, "height", profile_at));
-    plan.fps = static_cast<int>(require_u64(json, "fps", profile_at));
-    plan.config_id = require_string(json, "config_id", profile_at);
-    plan.target_duration_seconds = require_u64(json, "target_duration_seconds", split_at);
-    plan.maximum_actual_video_size_bytes = require_u64(json, "max_actual_video_size_bytes", split_at);
-    plan.reserve_percent = json_double_after(json, "reserve_percent", split_at).value_or(kDefaultReservePercent);
-    plan.selected_chunk_payload_bytes = require_u64(json, "selected_chunk_payload_bytes", split_at);
-    plan.adaptive_retry_count = static_cast<uint32_t>(require_u64(json, "adaptive_retry_count", split_at));
-    const auto parts_at = json.find("\"parts\"");
-    if (const auto encryption_at = json.find("\"encryption\"");
-        encryption_at != std::string::npos && encryption_at < parts_at) {
-        plan.encryption_mode = require_string(json, "mode", encryption_at);
+    const auto &original = *original_section;
+    const auto &profile = *profile_section;
+    const auto &split = *split_section;
+    plan.original_filename = sanitize_filename(require_string(original, "filename"));
+    plan.original_file_size = require_u64(original, "size");
+    plan.original_file_sha256 = digest_from_hex(require_string(original, "sha256"));
+    plan.profile_name = require_string(profile, "name");
+    plan.profile = reliability_profile_from_id(static_cast<int>(require_u64(profile, "stable_id")));
+    plan.block_size = static_cast<int>(require_u64(profile, "block_size"));
+    plan.bits_per_symbol = static_cast<int>(require_u64(profile, "bits_per_symbol"));
+    plan.signal_strength = optional_double(profile, "signal_strength").value_or(1.0);
+    plan.repair_percent = optional_double(profile, "repair_percent").value_or(5.0);
+    plan.width = static_cast<int>(require_u64(profile, "width"));
+    plan.height = static_cast<int>(require_u64(profile, "height"));
+    plan.fps = static_cast<int>(require_u64(profile, "fps"));
+    plan.config_id = require_string(profile, "config_id");
+    plan.target_duration_seconds = require_u64(split, "target_duration_seconds");
+    plan.maximum_actual_video_size_bytes = require_u64(split, "max_actual_video_size_bytes");
+    plan.reserve_percent = optional_double(split, "reserve_percent").value_or(kDefaultReservePercent);
+    plan.selected_chunk_payload_bytes = require_u64(split, "selected_chunk_payload_bytes");
+    plan.adaptive_retry_count = static_cast<uint32_t>(require_u64(split, "adaptive_retry_count"));
+    if (const auto *encryption = root.find("encryption")) {
+        if (!encryption->is_object()) throw std::runtime_error("invalid manifest encryption section");
+        plan.encryption_mode = require_string(*encryption, "mode");
         if (plan.encryption_mode == "password") {
-            plan.password_check_salt = require_string(json, "check_salt", encryption_at);
-            plan.password_check = require_string(json, "check", encryption_at);
-            const auto is_hex = [](const std::string &text, const std::size_t size) {
-                return text.size() == size &&
-                    std::all_of(text.begin(), text.end(), [](const unsigned char ch) {
+            plan.password_check_salt = require_string(*encryption, "check_salt");
+            plan.password_check = require_string(*encryption, "check");
+            const auto is_hex = [](const std::string &value, const std::size_t size) {
+                return value.size() == size &&
+                    std::all_of(value.begin(), value.end(), [](const unsigned char ch) {
                         return std::isxdigit(ch) != 0;
                     });
             };
@@ -912,12 +833,14 @@ SetPlan read_manifest(const std::filesystem::path &path) {
             throw std::runtime_error("unsupported manifest encryption mode");
         }
     }
-    const uint64_t expected_count = require_u64(json, "part_count");
-    const auto ranges = part_object_ranges(json);
-    if (ranges.size() != expected_count) throw std::runtime_error("manifest part_count does not match parts array");
+    const uint64_t expected_count = require_u64(root, "part_count");
+    const auto &parts = manifest_field(root, "parts");
+    if (!parts.is_array()) throw std::runtime_error("invalid manifest parts array");
+    if (parts.array().size() != expected_count)
+        throw std::runtime_error("manifest part_count does not match parts array");
     std::set<uint32_t> indices;
-    for (const auto &[begin, end] : ranges) {
-        const std::string object = json.substr(begin, end - begin);
+    for (const auto &object : parts.array()) {
+        if (!object.is_object()) throw std::runtime_error("invalid manifest part object");
         PartPlan p;
         p.part_index = static_cast<uint32_t>(require_u64(object, "part_index"));
         if (p.part_index >= expected_count || !indices.insert(p.part_index).second)
@@ -939,10 +862,10 @@ SetPlan read_manifest(const std::filesystem::path &path) {
             name.find(static_cast<char>(0x7f)) != std::string::npos)
             throw std::runtime_error("unsafe manifest video filename");
         p.estimated_frames = require_u64(object, "estimated_frame_count");
-        p.estimated_duration_seconds = json_double_after(object, "estimated_duration_seconds").value_or(0);
+        p.estimated_duration_seconds = optional_double(object, "estimated_duration_seconds").value_or(0);
         p.estimated_output_bytes = require_u64(object, "estimated_output_size");
         p.actual_frames = require_u64(object, "actual_frame_count");
-        p.actual_duration_seconds = json_double_after(object, "actual_duration_seconds").value_or(0);
+        p.actual_duration_seconds = optional_double(object, "actual_duration_seconds").value_or(0);
         p.actual_output_bytes = require_u64(object, "actual_output_size");
         p.video_sha256 = require_string(object, "video_sha256");
         p.local_encode_state = require_string(object, "local_encode_state");
@@ -972,8 +895,8 @@ SetPlan read_manifest(const std::filesystem::path &path) {
         if (plan.parts[i].expected_video_filename != expected.parts[i].expected_video_filename)
             throw std::runtime_error("unsafe manifest video filename: expected deterministic part name");
     }
-    plan.aggregate_state = json_string_after(json, "aggregate_state").value_or("Planned");
-    plan.final_output_path = json_string_after(json, "final_output_path").value_or("");
+    plan.aggregate_state = optional_string(root, "aggregate_state").value_or("Planned");
+    plan.final_output_path = optional_string(root, "final_output_path").value_or("");
     return plan;
 }
 

@@ -183,3 +183,9 @@ TEST_F(FuzzSmoke, FastLocalHeaders) {
     exercise("fast_local_headers", {Bytes(bytes.begin(), bytes.end())}, 4000,
              FAST_LOCAL_FILE_HEADER_SIZE + 8);
 }
+
+TEST_F(FuzzSmoke, JsonDocument) {
+    exercise("json_document", {
+        bytes_of(R"({"a":[1,2.5e3,-0,true,null,{"b":"\u00e7\ud83d\ude00"}],"c":18446744073709551615})"),
+        bytes_of(video_set::manifest_json(plan))}, 6000, 300);
+}

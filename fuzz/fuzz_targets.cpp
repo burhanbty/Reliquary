@@ -4,6 +4,7 @@
 #include "decoder.h"
 #include "fast_local_format.h"
 #include "integrity.h"
+#include "json.h"
 #include "video_set.h"
 #include "video_set_workflow.h"
 #include "youtube_auth.h"
@@ -170,6 +171,30 @@ void fast_local_headers(const Input data) {
         data.first((std::min)(data.size(), FAST_LOCAL_FRAME_HEADER_SIZE)));
 }
 
+namespace {
+void visit_json(const json::Value &value, const std::size_t depth) {
+    if (depth > 200) throw std::logic_error("JSON depth limit not enforced");
+    if (value.is_string()) {
+        if (json::parse(json::quote(value.string())).string() != value.string())
+            throw std::logic_error("JSON string did not survive quote/parse");
+    } else if (value.is_number()) {
+        try { (void) value.number(); } catch (const json::Error &) {}
+        try { (void) value.u64(); } catch (const json::Error &) {}
+    } else if (value.is_array()) {
+        for (const auto &item : value.array()) visit_json(item, depth + 1);
+    } else if (value.is_object()) {
+        for (const auto &[key, item] : value.object()) {
+            (void) json::quote(key);
+            visit_json(item, depth + 1);
+        }
+    }
+}
+} // namespace
+
+void json_document(const Input data) {
+    visit_json(json::parse(as_text(data)), 0);
+}
+
 std::span<const Target> targets() {
     static constexpr Target all[] = {
         {"packet_decoder", &packet_decoder},
@@ -179,6 +204,7 @@ std::span<const Target> targets() {
         {"oauth_callback", &oauth_callback},
         {"token_record", &token_record},
         {"fast_local_headers", &fast_local_headers},
+        {"json_document", &json_document},
     };
     return all;
 }

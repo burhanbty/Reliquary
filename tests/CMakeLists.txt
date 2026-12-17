@@ -39,6 +39,7 @@ add_executable(media_storage_tests
         test_video_codec_support.cpp
         test_password_input.cpp
         test_fuzz_smoke.cpp
+        test_json.cpp
         "${CMAKE_SOURCE_DIR}/fuzz/fuzz_targets.cpp"
         "${CMAKE_SOURCE_DIR}/src/video_set_cli.cpp"
 )

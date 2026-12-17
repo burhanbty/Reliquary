@@ -43,6 +43,10 @@ void token_record(Input data);
 // Fast Local file and frame headers.
 void fast_local_headers(Input data);
 
+// The shared JSON reader (manifests, state files); a parsed document must
+// survive re-quoting of its strings.
+void json_document(Input data);
+
 struct Target {
     std::string_view name;
     void (*run)(Input);

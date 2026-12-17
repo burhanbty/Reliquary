@@ -1,9 +1,11 @@
 #include "youtube_sync_state.h"
 
+#include "json.h"
 #include "safe_output.h"
 
 #include <algorithm>
 #include <fstream>
+#include <limits>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -11,56 +13,20 @@
 namespace youtube_sync {
 namespace {
 
-std::string escape(std::string_view value) {
-    std::string out;
-    for (const char c : value) {
-        if (c == '\\' || c == '"') out += '\\';
-        if (c == '\n') out += "\\n";
-        else if (c == '\r') out += "\\r";
-        else out += c;
-    }
-    return out;
+// Escaped JSON string contents (without the surrounding quotes).
+std::string escape(const std::string_view value) {
+    const std::string quoted = json::quote(value);
+    return quoted.substr(1, quoted.size() - 2);
 }
 
-std::string str(const std::string &json, const std::string_view key,
-                const std::size_t from = 0) {
-    const std::string marker = "\"" + std::string(key) + "\"";
-    auto at = json.find(marker, from);
-    if (at == std::string::npos) return {};
-    at = json.find(':', at + marker.size());
-    at = json.find('"', at == std::string::npos ? at : at + 1);
-    if (at == std::string::npos) return {};
-    std::string out;
-    bool escaped = false;
-    for (++at; at < json.size(); ++at) {
-        if (escaped) { out += json[at]; escaped = false; }
-        else if (json[at] == '\\') escaped = true;
-        else if (json[at] == '"') return out;
-        else out += json[at];
-    }
-    throw std::runtime_error("invalid YouTube sync JSON");
+std::string string_member(const json::Value &object, const std::string_view key) {
+    const auto *value = object.find(key);
+    return value && value->is_string() ? value->string() : std::string();
 }
 
-uint64_t number(const std::string &json, const std::string_view key,
-                const std::size_t from = 0) {
-    const std::string marker = "\"" + std::string(key) + "\"";
-    auto at = json.find(marker, from);
-    if (at == std::string::npos) return 0;
-    at = json.find(':', at + marker.size());
-    if (at == std::string::npos) return 0;
-    ++at;
-    while (at < json.size() && std::isspace(static_cast<unsigned char>(json[at]))) ++at;
-    std::size_t end = at;
-    while (end < json.size() && std::isdigit(static_cast<unsigned char>(json[end]))) ++end;
-    return end == at ? 0 : std::stoull(json.substr(at, end - at));
-}
-
-bool boolean(const std::string &json, const std::string_view key) {
-    const std::string marker = "\"" + std::string(key) + "\"";
-    auto at = json.find(marker);
-    if (at == std::string::npos) return false;
-    at = json.find(':', at + marker.size());
-    return at != std::string::npos && json.substr(at + 1, 7).find("true") != std::string::npos;
+uint64_t number_member(const json::Value &object, const std::string_view key) {
+    const auto *value = object.find(key);
+    return value && value->is_number() ? value->u64() : 0;
 }
 
 UploadState parse_upload(const std::string_view value) {
@@ -177,39 +143,45 @@ void write_sync_state_atomic(const std::filesystem::path &path,
 SyncState read_sync_state(const std::filesystem::path &path,
                           const std::string_view expected_set_id) {
     std::ifstream in(path, std::ios::binary);
-    const std::string json((std::istreambuf_iterator<char>(in)), {});
-    if (json.find("\"schema\": \"vidstorex.youtube_sync\"") == std::string::npos ||
-        json.find("\"version\": 1") == std::string::npos)
+    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    const json::Value root = json::parse(text, {.max_depth = 16, .max_bytes = 64u * 1024u * 1024u});
+    if (!root.is_object() || string_member(root, "schema") != "vidstorex.youtube_sync" ||
+        number_member(root, "version") != 1)
         throw std::runtime_error("unsupported YouTube sync state");
     SyncState state;
-    state.set_id = str(json, "set_id");
-    state.requested_privacy = parse_privacy(str(json, "requested_privacy"));
-    const auto actual_at = json.find("\"actual_privacy\"");
-    state.actual_privacy = parse_privacy(str(json, "actual_privacy", actual_at));
-    state.playlist_id = str(json, "playlist_id");
-    state.playlist_url = str(json, "playlist_url");
-    state.playlist_created = boolean(json, "created");
-    state.last_updated = str(json, "last_updated");
-    const auto parts_at = json.find("\"parts\"");
-    auto cursor = parts_at;
-    while ((cursor = json.find("\"part_index\"", cursor)) != std::string::npos) {
-        PartState part;
-        part.part_index = static_cast<uint32_t>(number(json, "part_index", cursor));
-        part.part_id = str(json, "part_id", cursor);
-        part.video_path = str(json, "video_path", cursor);
-        part.upload_state = parse_upload(str(json, "upload_state", cursor));
-        part.upload_session_uri = str(json, "upload_session_uri", cursor);
-        part.uploaded_bytes = number(json, "uploaded_bytes", cursor);
-        part.youtube_video_id = str(json, "youtube_video_id", cursor);
-        part.requested_privacy = parse_privacy(str(json, "requested_privacy", cursor));
-        part.actual_privacy = parse_privacy(str(json, "actual_privacy", cursor));
-        part.playlist_item_id = str(json, "playlist_item_id", cursor);
-        part.processing_state = parse_processing(str(json, "processing_state", cursor));
-        part.processing_parts_done = number(json, "processing_parts_done", cursor);
-        part.processing_parts_total = number(json, "processing_parts_total", cursor);
-        part.returned_download_state = str(json, "returned_download_state", cursor);
-        state.parts.push_back(std::move(part));
-        ++cursor;
+    state.set_id = string_member(root, "set_id");
+    if (const auto *playlist = root.find("playlist"); playlist && playlist->is_object()) {
+        state.requested_privacy = parse_privacy(string_member(*playlist, "requested_privacy"));
+        state.actual_privacy = parse_privacy(string_member(*playlist, "actual_privacy"));
+        state.playlist_id = string_member(*playlist, "playlist_id");
+        state.playlist_url = string_member(*playlist, "playlist_url");
+        const auto *created = playlist->find("created");
+        state.playlist_created = created && created->is_bool() && created->boolean();
+    }
+    state.last_updated = string_member(root, "last_updated");
+    if (const auto *parts = root.find("parts"); parts && parts->is_array()) {
+        for (const auto &object : parts->array()) {
+            if (!object.is_object()) throw std::runtime_error("invalid YouTube sync part");
+            PartState part;
+            const uint64_t index = number_member(object, "part_index");
+            if (index > std::numeric_limits<uint32_t>::max())
+                throw std::runtime_error("invalid YouTube sync part index");
+            part.part_index = static_cast<uint32_t>(index);
+            part.part_id = string_member(object, "part_id");
+            part.video_path = string_member(object, "video_path");
+            part.upload_state = parse_upload(string_member(object, "upload_state"));
+            part.upload_session_uri = string_member(object, "upload_session_uri");
+            part.uploaded_bytes = number_member(object, "uploaded_bytes");
+            part.youtube_video_id = string_member(object, "youtube_video_id");
+            part.requested_privacy = parse_privacy(string_member(object, "requested_privacy"));
+            part.actual_privacy = parse_privacy(string_member(object, "actual_privacy"));
+            part.playlist_item_id = string_member(object, "playlist_item_id");
+            part.processing_state = parse_processing(string_member(object, "processing_state"));
+            part.processing_parts_done = number_member(object, "processing_parts_done");
+            part.processing_parts_total = number_member(object, "processing_parts_total");
+            part.returned_download_state = string_member(object, "returned_download_state");
+            state.parts.push_back(std::move(part));
+        }
     }
     validate_sync_state(state, expected_set_id);
     return state;

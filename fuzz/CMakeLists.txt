@@ -9,7 +9,8 @@ set(RELIQUARY_FUZZ_TARGETS
         progress_jsonl
         oauth_callback
         token_record
-        fast_local_headers)
+        fast_local_headers
+        json_document)
 
 if (MSVC)
     set(_fuzz_compile_flags /fsanitize=address /fsanitize=fuzzer)

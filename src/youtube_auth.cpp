@@ -1,4 +1,5 @@
 #include "youtube_auth.h"
+#include "json.h"
 
 #include "safe_output.h"
 
@@ -57,48 +58,21 @@ std::string url_encode(std::string_view value) {
     return out.str();
 }
 
-std::string json_string(const std::string &json, const std::string_view key) {
-    const std::string marker = "\"" + std::string(key) + "\"";
-    auto pos = json.find(marker);
-    if (pos == std::string::npos) return {};
-    pos = json.find(':', pos + marker.size());
-    if (pos == std::string::npos) return {};
-    pos = json.find('"', pos);
-    if (pos == std::string::npos) return {};
-    std::string result;
-    bool escape = false;
-    for (++pos; pos < json.size(); ++pos) {
-        const char c = json[pos];
-        if (escape) { result += c; escape = false; }
-        else if (c == '\\') escape = true;
-        else if (c == '"') return result;
-        else result += c;
-    }
-    throw std::runtime_error("unterminated JSON string");
+// String member of `object`, or empty when absent or not a string.
+std::string string_member(const json::Value &object, const std::string_view key) {
+    const auto *value = object.find(key);
+    return value && value->is_string() ? value->string() : std::string();
 }
 
-int64_t json_integer(const std::string &json, const std::string_view key) {
-    const std::string marker = "\"" + std::string(key) + "\"";
-    auto pos = json.find(marker);
-    if (pos == std::string::npos) return 0;
-    pos = json.find(':', pos + marker.size());
-    if (pos == std::string::npos) return 0;
-    ++pos;
-    while (pos < json.size() && std::isspace(static_cast<unsigned char>(json[pos]))) ++pos;
-    std::size_t end = pos;
-    while (end < json.size() && (std::isdigit(static_cast<unsigned char>(json[end])) || json[end] == '-')) ++end;
-    return end == pos ? 0 : std::stoll(json.substr(pos, end - pos));
-}
-
-std::string escape(std::string_view value) {
-    std::string out;
-    for (const char c : value) {
-        if (c == '\\' || c == '"') out += '\\';
-        if (c == '\n') out += "\\n";
-        else if (c == '\r') out += "\\r";
-        else out += c;
+// Integer member of `object`, or 0 when absent or not an integer.
+int64_t integer_member(const json::Value &object, const std::string_view key) {
+    const auto *value = object.find(key);
+    if (!value || !value->is_number()) return 0;
+    try {
+        return value->i64();
+    } catch (const json::Error &) {
+        return 0;
     }
-    return out;
 }
 
 } // namespace
@@ -106,14 +80,23 @@ std::string escape(std::string_view value) {
 OAuthClientConfig read_oauth_client_config(const std::filesystem::path &path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return {};
-    const std::string json((std::istreambuf_iterator<char>(in)), {});
+    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    const json::Value root = json::parse(text, {.max_depth = 8, .max_bytes = 1024u * 1024u});
+    if (!root.is_object()) throw std::runtime_error("OAuth client file is not a JSON object");
+    // Google client downloads wrap the values in an "installed" (desktop) or
+    // "web" object; a flat file is accepted too.
+    const json::Value *client = &root;
+    for (const char *wrapper : {"installed", "web"}) {
+        if (const auto *inner = root.find(wrapper); inner && inner->is_object()) {
+            client = inner;
+            break;
+        }
+    }
     OAuthClientConfig config;
-    // Google desktop client downloads wrap values in an "installed" object;
-    // key lookup is deliberately tolerant of that wrapper.
-    config.client_id = json_string(json, "client_id");
-    config.client_secret = json_string(json, "client_secret");
-    const auto auth = json_string(json, "auth_uri");
-    const auto token = json_string(json, "token_uri");
+    config.client_id = string_member(*client, "client_id");
+    config.client_secret = string_member(*client, "client_secret");
+    const auto auth = string_member(*client, "auth_uri");
+    const auto token = string_member(*client, "token_uri");
     if (!auth.empty()) config.authorization_endpoint = auth;
     if (!token.empty()) config.token_endpoint = token;
     if (!config.client_id.empty() && config.client_id.find_first_of("\r\n") != std::string::npos)
@@ -207,21 +190,22 @@ std::string authorization_url(const OAuthClientConfig &config,
 }
 
 std::string serialize_token_record(const TokenRecord &record) {
-    return "{\"access_token\":\"" + escape(record.access_token) +
-        "\",\"refresh_token\":\"" + escape(record.refresh_token) +
-        "\",\"token_type\":\"" + escape(record.token_type) +
-        "\",\"expires_at\":" + std::to_string(record.expires_at_epoch_seconds) + "}";
+    return "{\"access_token\":" + json::quote(record.access_token) +
+        ",\"refresh_token\":" + json::quote(record.refresh_token) +
+        ",\"token_type\":" + json::quote(record.token_type) +
+        ",\"expires_at\":" + std::to_string(record.expires_at_epoch_seconds) + "}";
 }
 
 TokenRecord parse_token_record(const std::string_view text) {
-    const std::string json(text);
+    const json::Value root = json::parse(text, {.max_depth = 8, .max_bytes = 1024u * 1024u});
+    if (!root.is_object()) throw std::runtime_error("OAuth token response is not a JSON object");
     TokenRecord record;
-    record.access_token = json_string(json, "access_token");
-    record.refresh_token = json_string(json, "refresh_token");
-    record.token_type = json_string(json, "token_type");
-    record.expires_at_epoch_seconds = json_integer(json, "expires_at");
+    record.access_token = string_member(root, "access_token");
+    record.refresh_token = string_member(root, "refresh_token");
+    record.token_type = string_member(root, "token_type");
+    record.expires_at_epoch_seconds = integer_member(root, "expires_at");
     if (record.expires_at_epoch_seconds == 0) {
-        const auto expiresIn = json_integer(json, "expires_in");
+        const auto expiresIn = integer_member(root, "expires_in");
         if (expiresIn > 0)
             record.expires_at_epoch_seconds =
                 std::chrono::duration_cast<std::chrono::seconds>(
