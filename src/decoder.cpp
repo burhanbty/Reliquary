@@ -29,6 +29,7 @@
 #include <ranges>
 #include <fstream>
 #include <mutex>
+#include <omp.h>
 #include <stdexcept>
 
 static std::once_flag ensure_init;
@@ -641,34 +642,40 @@ bool Decoder::write_assembled_file(const std::string &output_path,
             }
         }
 
-        std::vector<std::vector<std::byte>> decrypted_chunks(expected_chunks);
-        std::atomic_bool decrypt_error{false};
-
-        {
-            ScopedTimer timer(profiler, PerformanceStage::Postprocess);
+        // Decrypt a bounded batch in parallel, write it, then reuse the
+        // buffers. Decrypting the whole file before writing kept a second
+        // full copy of it in memory next to the decoded chunks.
+        const auto batch_size = static_cast<uint32_t>(
+            std::max(2, 2 * omp_get_max_threads()));
+        std::vector<std::vector<std::byte>> decrypted(
+            std::min(batch_size, expected_chunks));
+        for (uint32_t first = 0; first < expected_chunks; first += batch_size) {
+            const uint32_t count = std::min(batch_size, expected_chunks - first);
+            std::atomic_bool decrypt_error{false};
+            {
+                ScopedTimer timer(profiler, PerformanceStage::Postprocess);
 #pragma omp parallel for schedule(static)
-            for (int i = 0; i < static_cast<int>(expected_chunks); ++i) {
-                if (decrypt_error) continue;
-                try {
-                    decrypted_chunks[i].resize(sizes[i]);
-                    decrypt_chunk_into(
-                        std::span<std::byte>(decrypted_chunks[i].data(), sizes[i]),
-                        *chunks[i],
-                        decrypt_key_, *id, static_cast<uint32_t>(i));
-                } catch (...) {
-                    decrypt_error = true;
+                for (int j = 0; j < static_cast<int>(count); ++j) {
+                    if (decrypt_error) continue;
+                    const uint32_t i = first + static_cast<uint32_t>(j);
+                    try {
+                        decrypted[j].resize(sizes[i]);
+                        decrypt_chunk_into(
+                            std::span<std::byte>(decrypted[j].data(), sizes[i]),
+                            *chunks[i], decrypt_key_, *id, i);
+                    } catch (...) {
+                        decrypt_error = true;
+                    }
                 }
             }
-        }
-
-        if (decrypt_error) return false;
-
-        {
-            ScopedTimer timer(profiler, PerformanceStage::OutputWrite);
-            for (uint32_t i = 0; i < expected_chunks; ++i) {
-                output.write(decrypted_chunks[i]);
+            if (decrypt_error) {
+                for (auto &buffer : decrypted) secure_zero(buffer);
+                return false;
             }
+            ScopedTimer timer(profiler, PerformanceStage::OutputWrite);
+            for (uint32_t j = 0; j < count; ++j) output.write(decrypted[j]);
         }
+        for (auto &buffer : decrypted) secure_zero(buffer);
     } else {
         ScopedTimer timer(profiler, PerformanceStage::OutputWrite);
         for (uint32_t i = 0; i < expected_chunks; ++i) {
