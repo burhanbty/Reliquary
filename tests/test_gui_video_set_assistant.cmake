@@ -11,8 +11,12 @@ string(REPEAT "V" 1048576 SOURCE_PAYLOAD)
 file(WRITE "${TEST_ROOT}/source.bin" "${SOURCE_PAYLOAD}")
 unset(SOURCE_PAYLOAD)
 
+set(PASSWORD_ENV)
+if (DEFINED PASSWORD AND NOT PASSWORD STREQUAL "")
+    set(PASSWORD_ENV "VIDSTOREX_SMOKE_VIDEO_SET_PASSWORD=${PASSWORD}")
+endif ()
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env "QT_SCALE_FACTOR=1.0"
+    COMMAND "${CMAKE_COMMAND}" -E env "QT_SCALE_FACTOR=1.0" ${PASSWORD_ENV}
             "${GUI}" --video-set-assistant-smoke-root "${TEST_ROOT}"
             --video-set-assistant-fake-ytdlp "${FAKE_YTDLP}"
     RESULT_VARIABLE GUI_RESULT
@@ -32,6 +36,27 @@ file(SHA256 "${TEST_ROOT}/recovered/source.bin" RECOVERED_SHA)
 if (NOT SOURCE_SHA STREQUAL RECOVERED_SHA)
     message(FATAL_ERROR
         "Video Set Assistant final SHA mismatch: ${SOURCE_SHA} != ${RECOVERED_SHA}")
+endif ()
+
+if (DEFINED PASSWORD AND NOT PASSWORD STREQUAL "")
+    # The set must really be encrypted, and the password must not leak into
+    # the manifest or the GUI's own output.
+    file(GLOB_RECURSE ENCRYPTED_MANIFESTS "${TEST_ROOT}/*set_manifest.json")
+    if (NOT ENCRYPTED_MANIFESTS)
+        message(FATAL_ERROR "Encrypted assistant run left no Video Set manifest")
+    endif ()
+    list(GET ENCRYPTED_MANIFESTS 0 ENCRYPTED_MANIFEST)
+    file(READ "${ENCRYPTED_MANIFEST}" ENCRYPTED_JSON)
+    string(JSON ENCRYPTION_MODE GET "${ENCRYPTED_JSON}" encryption mode)
+    if (NOT ENCRYPTION_MODE STREQUAL "password")
+        message(FATAL_ERROR "GUI-created Video Set is not encrypted: ${ENCRYPTION_MODE}")
+    endif ()
+    string(FIND "${ENCRYPTED_JSON}${GUI_OUTPUT}${GUI_ERROR}" "${PASSWORD}" LEAK)
+    if (NOT LEAK EQUAL -1)
+        message(FATAL_ERROR "The Video Set password leaked into the manifest or GUI output")
+    endif ()
+    message(STATUS "Encrypted Video Set Assistant roundtrip passed")
+    return()
 endif ()
 
 foreach(SCALE IN ITEMS 1.25 1.5)

@@ -4,6 +4,46 @@
 <context>
     <name>DriveManagerUI</name>
     <message>
+        <source>Encrypt the videos with a password</source>
+        <translation>Videoları parolayla şifrele</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Parola</translation>
+    </message>
+    <message>
+        <source>Repeat password</source>
+        <translation>Parolayı tekrar girin</translation>
+    </message>
+    <message>
+        <source>Without encryption, anyone who has the video links can recover the file. Reliquary never stores the password: if it is lost, the file cannot be recovered.</source>
+        <translation>Şifreleme olmadan, video bağlantılarına sahip herkes dosyayı geri çıkarabilir. Reliquary parolayı hiçbir yerde saklamaz: parola kaybolursa dosya kurtarılamaz.</translation>
+    </message>
+    <message>
+        <source>Password:</source>
+        <translation>Parola:</translation>
+    </message>
+    <message>
+        <source>Only for encrypted Video Sets</source>
+        <translation>Yalnızca şifreli Video Set&apos;ler için</translation>
+    </message>
+    <message>
+        <source>Enter a password for the encrypted Video Set.</source>
+        <translation>Şifreli Video Set için bir parola girin.</translation>
+    </message>
+    <message>
+        <source>The two passwords do not match.</source>
+        <translation>Girilen iki parola aynı değil.</translation>
+    </message>
+    <message>
+        <source>Use a password of at least 8 characters.</source>
+        <translation>En az 8 karakterlik bir parola kullanın.</translation>
+    </message>
+    <message>
+        <source>Check the password settings.</source>
+        <translation>Parola ayarlarını kontrol edin.</translation>
+    </message>
+    <message>
         <source>New archive</source>
         <translation>Yeni arşiv</translation>
     </message>

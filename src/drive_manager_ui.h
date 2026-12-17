@@ -356,6 +356,11 @@ private:
     currentOperationPresentationPage() const noexcept;
 
     [[nodiscard]] QString currentVideoSetPlanInputKey() const;
+    // Empty when the Video Set password settings are usable, otherwise the
+    // English (translatable) reason to show.
+    [[nodiscard]] QString videoSetPasswordProblem() const;
+    // Password the CLI needs for this Video Set command, or empty.
+    [[nodiscard]] QString videoSetPasswordForCommand(const QString &command) const;
 
     [[nodiscard]] bool currentVideoSetPlanMatches() const;
 
@@ -651,6 +656,9 @@ private:
     QPushButton *videoSetRecentFullEmptyCreateButton = nullptr;
     QLineEdit *videoSetAssistantInputEdit = nullptr;
     QLineEdit *videoSetAssistantOutputEdit = nullptr;
+    QCheckBox *videoSetEncryptCheckBox = nullptr;
+    QLineEdit *videoSetPasswordEdit = nullptr;
+    QLineEdit *videoSetPasswordConfirmEdit = nullptr;
     QPushButton *videoSetAssistantInputBrowseButton = nullptr;
     QPushButton *videoSetAssistantOutputBrowseButton = nullptr;
     QLineEdit *videoSetInputEdit = nullptr;
@@ -735,6 +743,7 @@ private:
     QLineEdit *videoSetRecoveryOutputEdit = nullptr;
     QLineEdit *videoSetAssistantRecoveryInputEdit = nullptr;
     QLineEdit *videoSetAssistantRecoveryOutputEdit = nullptr;
+    QLineEdit *videoSetRecoveryPasswordEdit = nullptr;
     QLabel *videoSetScanSummaryLabel = nullptr;
     QWidget *videoSetScanMetrics = nullptr;
     QWidget *videoSetScanOutcome = nullptr;

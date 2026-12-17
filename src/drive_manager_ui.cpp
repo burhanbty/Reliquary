@@ -168,6 +168,18 @@ constexpr int kRecentPage = 10;
         "Drop one file here, or use Choose file below."),
     QT_TRANSLATE_NOOP("DriveManagerUI", "File:"),
     QT_TRANSLATE_NOOP("DriveManagerUI", "Output folder:"),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "Encrypt the videos with a password"),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "Password"),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "Repeat password"),
+    QT_TRANSLATE_NOOP("DriveManagerUI",
+        "Without encryption, anyone who has the video links can recover the file. "
+        "Reliquary never stores the password: if it is lost, the file cannot be recovered."),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "Password:"),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "Only for encrypted Video Sets"),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "Enter a password for the encrypted Video Set."),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "The two passwords do not match."),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "Use a password of at least 8 characters."),
+    QT_TRANSLATE_NOOP("DriveManagerUI", "Check the password settings."),
     QT_TRANSLATE_NOOP("DriveManagerUI", "Choose folder..."),
     QT_TRANSLATE_NOOP("DriveManagerUI", "Paste a YouTube playlist link"),
     QT_TRANSLATE_NOOP("DriveManagerUI", "Recover from Playlist"),
@@ -4419,6 +4431,43 @@ void DriveManagerUI::setupVideoSetAssistant(
     sourceForm->addWidget(videoSetAssistantOutputEdit, 1, 1);
     sourceForm->addWidget(videoSetAssistantOutputBrowseButton, 1, 2);
     sourceLayout->addLayout(sourceForm);
+    // Optional encryption. The password reaches the CLI over standard input,
+    // never on its command line, and is not written anywhere.
+    videoSetEncryptCheckBox = new QCheckBox("Encrypt the videos with a password");
+    videoSetEncryptCheckBox->setObjectName("videoSetAssistantEncrypt");
+    videoSetPasswordEdit = new QLineEdit();
+    videoSetPasswordEdit->setObjectName("videoSetAssistantPassword");
+    videoSetPasswordEdit->setEchoMode(QLineEdit::Password);
+    videoSetPasswordEdit->setPlaceholderText("Password");
+    videoSetPasswordConfirmEdit = new QLineEdit();
+    videoSetPasswordConfirmEdit->setObjectName("videoSetAssistantPasswordConfirm");
+    videoSetPasswordConfirmEdit->setEchoMode(QLineEdit::Password);
+    videoSetPasswordConfirmEdit->setPlaceholderText("Repeat password");
+    for (auto *edit : {videoSetPasswordEdit, videoSetPasswordConfirmEdit}) {
+        edit->setVisible(false);
+        edit->setAttribute(Qt::WA_InputMethodEnabled, false);
+    }
+    auto *passwordRow = new QHBoxLayout();
+    passwordRow->addWidget(videoSetPasswordEdit, 1);
+    passwordRow->addWidget(videoSetPasswordConfirmEdit, 1);
+    auto *encryptionHint = new QLabel(
+        "Without encryption, anyone who has the video links can recover the file. "
+        "Reliquary never stores the password: if it is lost, the file cannot be recovered.");
+    encryptionHint->setObjectName("videoSetAssistantEncryptionHint");
+    encryptionHint->setWordWrap(true);
+    encryptionHint->setProperty("muted", true);
+    sourceLayout->addWidget(videoSetEncryptCheckBox);
+    sourceLayout->addLayout(passwordRow);
+    sourceLayout->addWidget(encryptionHint);
+    connect(videoSetEncryptCheckBox, &QCheckBox::toggled, this, [this](const bool on) {
+        videoSetPasswordEdit->setVisible(on);
+        videoSetPasswordConfirmEdit->setVisible(on);
+        if (on) videoSetPasswordEdit->setFocus();
+        if (!on) {
+            videoSetPasswordEdit->clear();
+            videoSetPasswordConfirmEdit->clear();
+        }
+    });
     videoSetSourceInfoLabel = new QLabel("No file selected.");
     videoSetSourceInfoLabel->setObjectName("videoSetAssistantSourceInfo");
     videoSetSourceInfoLabel->setWordWrap(true);
@@ -4896,6 +4945,17 @@ void DriveManagerUI::setupVideoSetAssistant(
     outputForm->addWidget(videoSetAssistantRecoveryOutputEdit, 1);
     outputForm->addWidget(scanOutputBrowse);
     scanLayout->addLayout(outputForm);
+    auto *recoveryPasswordForm = new QHBoxLayout();
+    videoSetRecoveryPasswordEdit = new QLineEdit();
+    videoSetRecoveryPasswordEdit->setObjectName("videoSetAssistantRecoveryPassword");
+    videoSetRecoveryPasswordEdit->setEchoMode(QLineEdit::Password);
+    videoSetRecoveryPasswordEdit->setAttribute(Qt::WA_InputMethodEnabled, false);
+    videoSetRecoveryPasswordEdit->setPlaceholderText("Only for encrypted Video Sets");
+    auto *recoveryPasswordLabel = new QLabel("Password:");
+    recoveryPasswordLabel->setBuddy(videoSetRecoveryPasswordEdit);
+    recoveryPasswordForm->addWidget(recoveryPasswordLabel);
+    recoveryPasswordForm->addWidget(videoSetRecoveryPasswordEdit, 1);
+    scanLayout->addLayout(recoveryPasswordForm);
     videoSetScanOutcome = new VidStoreXGlassFrame();
     videoSetScanOutcome->setProperty("vsxSurface", "raised");
     auto *outcomeLayout = new QVBoxLayout(videoSetScanOutcome);
@@ -5986,6 +6046,10 @@ void DriveManagerUI::startVideoSetProcess(
                         << QString::number(operationId);
         renderVideoSetActivity();
     }
+    // The password goes over standard input: another process can read a
+    // child's command line, but not its stdin pipe.
+    const QString password = videoSetPasswordForCommand(videoSetActiveCommand);
+    if (!password.isEmpty()) launchArguments << "--password-stdin";
 #ifdef Q_OS_WIN
     const QString executable =
         QCoreApplication::applicationDirPath() + "/media_storage.exe";
@@ -5994,6 +6058,39 @@ void DriveManagerUI::startVideoSetProcess(
         QCoreApplication::applicationDirPath() + "/media_storage";
 #endif
     videoSetProcess->start(executable, launchArguments);
+    if (!password.isEmpty()) {
+        QByteArray secret = password.toUtf8();
+        secret.append('\n');
+        videoSetProcess->write(secret);
+        secret.fill('\0');
+    }
+    videoSetProcess->closeWriteChannel();
+}
+
+QString DriveManagerUI::videoSetPasswordProblem() const {
+    if (!videoSetEncryptCheckBox || !videoSetEncryptCheckBox->isChecked())
+        return {};
+    const QString password = videoSetPasswordEdit->text();
+    if (password.isEmpty())
+        return QStringLiteral("Enter a password for the encrypted Video Set.");
+    if (password != videoSetPasswordConfirmEdit->text())
+        return QStringLiteral("The two passwords do not match.");
+    if (password.size() < 8)
+        return QStringLiteral("Use a password of at least 8 characters.");
+    return {};
+}
+
+QString DriveManagerUI::videoSetPasswordForCommand(const QString &command) const {
+    if (command == QLatin1String("set-encode")) {
+        return videoSetEncryptCheckBox && videoSetEncryptCheckBox->isChecked()
+            ? videoSetPasswordEdit->text() : QString();
+    }
+    if (command == QLatin1String("set-inspect") ||
+        command == QLatin1String("set-recover")) {
+        return videoSetRecoveryPasswordEdit
+            ? videoSetRecoveryPasswordEdit->text() : QString();
+    }
+    return {};
 }
 
 void DriveManagerUI::handleVideoSetProgressOutput(const QByteArray &bytes) {
@@ -6463,6 +6560,12 @@ void DriveManagerUI::calculateVideoSetPlan() {
         updateVideoSetAssistant();
         return;
     }
+    if (const QString problem = videoSetPasswordProblem(); !problem.isEmpty()) {
+        videoSetWorkflow.fail(problem.toStdString(),
+                              "Check the password settings.");
+        updateVideoSetAssistant();
+        return;
+    }
     videoSetPlanningInputKey = currentVideoSetPlanInputKey();
     videoSetPlannedInputKey.clear();
     videoSetWorkflow.begin_planning();
@@ -6477,6 +6580,12 @@ void DriveManagerUI::calculateVideoSetPlan() {
 }
 
 void DriveManagerUI::startVideoSetEncode(const bool resume) {
+    if (const QString problem = videoSetPasswordProblem(); !problem.isEmpty()) {
+        videoSetWorkflow.fail(problem.toStdString(),
+                              "Check the password settings.");
+        updateVideoSetAssistant();
+        return;
+    }
     if (!resume && !currentVideoSetPlanMatches()) {
         videoSetPlannedInputKey.clear();
         videoSetWorkflow.invalidate_plan();

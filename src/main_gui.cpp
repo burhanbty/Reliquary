@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QAction>
 #include <QDateTime>
 #include <QComboBox>
@@ -2205,6 +2206,20 @@ int main(int argc, char *argv[]) {
                 create->click();
                 input->setText(source);
                 output->setText(sets);
+                // Encrypted variant (GUI.VideoSetAssistantEncryptedE2E).
+                if (const QString password = qEnvironmentVariable(
+                        "VIDSTOREX_SMOKE_VIDEO_SET_PASSWORD"); !password.isEmpty()) {
+                    auto *encrypt = window.findChild<QCheckBox *>("videoSetAssistantEncrypt");
+                    auto *passwordEdit = window.findChild<QLineEdit *>("videoSetAssistantPassword");
+                    auto *confirmEdit = window.findChild<QLineEdit *>("videoSetAssistantPasswordConfirm");
+                    if (!encrypt || !passwordEdit || !confirmEdit) {
+                        fail(150, "Video Set password controls are missing");
+                        return;
+                    }
+                    encrypt->setChecked(true);
+                    passwordEdit->setText(password);
+                    confirmEdit->setText(password);
+                }
                 state->stage = 1;
                 qInfo() << "Assistant E2E stage 1: source selected";
                 return;
@@ -2677,6 +2692,16 @@ int main(int argc, char *argv[]) {
                 QApplication::processEvents();
                 recoveryInput->setText(returned);
                 recoveryOutput->setText(recovered);
+                if (const QString password = qEnvironmentVariable(
+                        "VIDSTOREX_SMOKE_VIDEO_SET_PASSWORD"); !password.isEmpty()) {
+                    auto *recoveryPassword = window.findChild<QLineEdit *>(
+                        "videoSetAssistantRecoveryPassword");
+                    if (!recoveryPassword) {
+                        fail(151, "Recovery password field is missing");
+                        return;
+                    }
+                    recoveryPassword->setText(password);
+                }
                 scan->click();
                 if (recover->isEnabled()) {
                     fail(46, "Recovery was enabled while a new scan was starting");

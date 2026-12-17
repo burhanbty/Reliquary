@@ -362,6 +362,17 @@ if (TARGET media_storage_gui)
     set_tests_properties(
             GUI.VideoSetAssistantE2E PROPERTIES TIMEOUT 390)
     add_test(
+            NAME GUI.VideoSetAssistantEncryptedE2E
+            COMMAND ${CMAKE_COMMAND}
+                    "-DGUI=$<TARGET_FILE:media_storage_gui>"
+                    "-DFAKE_YTDLP=$<TARGET_FILE:fake_ytdlp>"
+                    "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/gui_video_set_assistant_encrypted"
+                    "-DPASSWORD=gizli-parola-2026"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/test_gui_video_set_assistant.cmake"
+    )
+    set_tests_properties(
+            GUI.VideoSetAssistantEncryptedE2E PROPERTIES TIMEOUT 390)
+    add_test(
             NAME GUI.FirstRunOnboardingE2E
             COMMAND ${CMAKE_COMMAND}
                     "-DGUI=$<TARGET_FILE:media_storage_gui>"
@@ -384,6 +395,7 @@ if (TARGET media_storage_gui)
                 GUI.RecentColdStartLayout
                 GUI.CloseDuringEstimate
                 GUI.VideoSetAssistantE2E
+                GUI.VideoSetAssistantEncryptedE2E
                 GUI.FirstRunOnboardingE2E
                 GUI.SettingsMigrationE2E
                 PROPERTIES ENVIRONMENT
