@@ -21,7 +21,8 @@ YouTubeNetworkService::YouTubeNetworkService(QObject *parent)
             this, &YouTubeNetworkService::acceptCallback);
 }
 
-void YouTubeNetworkService::execute(const HttpRequest &request) {
+quint64 YouTubeNetworkService::execute(const HttpRequest &request) {
+    const quint64 id = ++nextRequestId_;
     QNetworkRequest qtRequest(QUrl(QString::fromStdString(request.url)));
     for (const auto &[name, value] : request.headers)
         qtRequest.setRawHeader(QByteArray::fromStdString(name),
@@ -32,14 +33,17 @@ void YouTubeNetworkService::execute(const HttpRequest &request) {
     else if (request.method == "POST") reply = network_.post(qtRequest, body);
     else if (request.method == "PUT") reply = network_.put(qtRequest, body);
     else {
+        currentResponseId_ = id;
         emit networkFailed(tr("Unsupported network operation."),
                            QString::fromStdString(request.method));
-        return;
+        currentResponseId_ = 0;
+        return id;
     }
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id]() {
         const int status = reply->attribute(
             QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray body = reply->readAll();
+        currentResponseId_ = id;
         if (reply->error() != QNetworkReply::NoError && status == 0) {
             emit networkFailed(tr("The YouTube network request failed."),
                 QString::fromStdString(redact_sensitive(
@@ -47,8 +51,10 @@ void YouTubeNetworkService::execute(const HttpRequest &request) {
         } else {
             emit responseReady(status, body, reply->rawHeaderPairs());
         }
+        currentResponseId_ = 0;
         reply->deleteLater();
     });
+    return id;
 }
 
 bool YouTubeNetworkService::beginAuthorization(

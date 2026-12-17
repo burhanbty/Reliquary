@@ -9,6 +9,9 @@
 #include <QTcpSocket>
 #include <QTimer>
 
+#include <map>
+#include <memory>
+
 namespace {
 
 struct ReplyResult {
@@ -132,4 +135,43 @@ TEST(YouTubeNetworkFakeHttp, GuiUploadSessionConsumesAlreadyBufferedRequest) {
     EXPECT_EQ(status, 200);
     EXPECT_TRUE(location.startsWith("http://127.0.0.1:"));
     EXPECT_TRUE(location.endsWith("/session/1"));
+}
+
+TEST(YouTubeNetworkFakeHttp, ResponsesCarryTheIdOfTheirRequest) {
+    // Two requests in flight at once: each response must be reported with
+    // the ID execute() returned for it, so the GUI can drop answers to
+    // requests it no longer waits for.
+    QTcpServer server;
+    ASSERT_TRUE(server.listen(QHostAddress::LocalHost, 0));
+    QObject::connect(&server, &QTcpServer::newConnection, [&]() {
+        while (auto *socket = server.nextPendingConnection()) {
+            auto buffer = std::make_shared<QByteArray>();
+            QObject::connect(socket, &QTcpSocket::readyRead, [socket, buffer]() {
+                buffer->append(socket->readAll());
+                if (!buffer->contains("\r\n\r\n")) return;
+                const QByteArray name = buffer->contains("/first") ? "first" : "second";
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " +
+                              QByteArray::number(name.size()) + "\r\nConnection: close\r\n\r\n" + name);
+                socket->disconnectFromHost();
+            });
+        }
+    });
+    youtube_sync::YouTubeNetworkService service;
+    std::map<quint64, QByteArray> seen;
+    QEventLoop loop;
+    QObject::connect(&service, &youtube_sync::YouTubeNetworkService::responseReady,
+        [&](int, const QByteArray body, const QList<QPair<QByteArray, QByteArray>> &) {
+            seen[service.currentResponseId()] = body;
+            if (seen.size() == 2) loop.quit();
+        });
+    const auto base = QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort()).toStdString();
+    const quint64 first = service.execute({"GET", base + "first", {}, {}});
+    const quint64 second = service.execute({"GET", base + "second", {}, {}});
+    QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+    loop.exec();
+    ASSERT_EQ(seen.size(), 2u);
+    EXPECT_NE(first, second);
+    EXPECT_EQ(seen[first], "first");
+    EXPECT_EQ(seen[second], "second");
+    EXPECT_EQ(service.currentResponseId(), 0u);
 }

@@ -744,6 +744,9 @@ private:
     QLineEdit *videoSetAssistantRecoveryInputEdit = nullptr;
     QLineEdit *videoSetAssistantRecoveryOutputEdit = nullptr;
     QLineEdit *videoSetRecoveryPasswordEdit = nullptr;
+    // IDs of the YouTube requests each handler waits for (0 = none).
+    quint64 youtubeChannelRequestId = 0;
+    quint64 youtubeSyncRequestId = 0;
     QLabel *videoSetScanSummaryLabel = nullptr;
     QWidget *videoSetScanMetrics = nullptr;
     QWidget *videoSetScanOutcome = nullptr;

@@ -2636,7 +2636,7 @@ void DriveManagerUI::setupSettingsPage() {
                 "GET",
                 "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
                 {{"Authorization", "Bearer " + token.access_token}}, {}};
-            youtubeNetworkService->execute(request);
+            youtubeChannelRequestId = youtubeNetworkService->execute(request);
             refreshYouTubeSettings();
             if (youtubePendingSyncAfterRefresh) {
                 youtubePendingSyncAfterRefresh = false;
@@ -2654,7 +2654,10 @@ void DriveManagerUI::setupSettingsPage() {
             this, [this, refreshYouTubeSettings](const int status,
                 const QByteArray body,
                 const QList<QPair<QByteArray, QByteArray>> &) {
-        if (!youtubeAwaitingChannel) return;
+        // Every handler sees every response; act only on the one awaited.
+        if (!youtubeAwaitingChannel ||
+            youtubeNetworkService->currentResponseId() != youtubeChannelRequestId)
+            return;
         youtubeAwaitingChannel = false;
         if (status >= 200 && status < 300) {
             const auto document = QJsonDocument::fromJson(body);
@@ -2673,12 +2676,22 @@ void DriveManagerUI::setupSettingsPage() {
             &youtube_sync::YouTubeNetworkService::responseReady,
             this, [this](const int status, const QByteArray body,
                 const QList<QPair<QByteArray, QByteArray>> headers) {
-        if (!youtubeSyncOperation.isEmpty())
+        if (!youtubeSyncOperation.isEmpty() &&
+            youtubeNetworkService->currentResponseId() == youtubeSyncRequestId)
             handleYouTubeSyncResponse(status, body, headers);
     });
     connect(youtubeNetworkService,
             &youtube_sync::YouTubeNetworkService::networkFailed,
-            this, [this](const QString &, const QString &detail) {
+            this, [this, refreshYouTubeSettings](const QString &, const QString &detail) {
+        const quint64 failed = youtubeNetworkService->currentResponseId();
+        if (failed != 0 && failed == youtubeChannelRequestId) {
+            youtubeAwaitingChannel = false;
+            refreshYouTubeSettings();
+            return;
+        }
+        // A failure of a request the sync no longer waits for (0 means a
+        // token request, which the sync does depend on).
+        if (failed != 0 && failed != youtubeSyncRequestId) return;
         if (youtubeSyncOperation.isEmpty() && !youtubePendingSyncAfterRefresh)
             return;
         youtubeSyncOperation.clear();
@@ -7447,7 +7460,7 @@ void DriveManagerUI::startYouTubeSync() {
         if (!youtubeRuntimeSyncState.playlist_created) {
             youtubeSyncOperation = "playlist_create";
             videoSetYouTubeSyncStatus->setText(tr("Creating playlist..."));
-            youtubeNetworkService->execute(
+            youtubeSyncRequestId = youtubeNetworkService->execute(
                 youtube_sync::create_playlist_request(
                     youtube_endpoint_set(), youtubeSyncAccessToken.toStdString(),
                     "Reliquary - Set " + setId.substr(0, 8),
@@ -7488,7 +7501,7 @@ void DriveManagerUI::continueYouTubeUpload() {
             youtubeSyncOperation = "playlist_insert";
             videoSetYouTubeSyncStatus->setText(tr(
                 "Adding Part %1 to the YouTube playlist...").arg(unlisted->part_index + 1));
-            youtubeNetworkService->execute(
+            youtubeSyncRequestId = youtubeNetworkService->execute(
                 youtube_sync::add_playlist_item_request(
                     youtube_endpoint_set(), youtubeSyncAccessToken.toStdString(),
                     youtubeRuntimeSyncState.playlist_id,
@@ -7509,7 +7522,7 @@ void DriveManagerUI::continueYouTubeUpload() {
             youtubeProcessingStartedMs = QDateTime::currentMSecsSinceEpoch();
         videoSetYouTubeSyncStatus->setText(tr(
             "All parts were uploaded. Checking YouTube processing..."));
-        youtubeNetworkService->execute(
+        youtubeSyncRequestId = youtubeNetworkService->execute(
             youtube_sync::processing_status_request(
                 youtube_endpoint_set(), youtubeSyncAccessToken.toStdString(), ids));
         return;
@@ -7543,7 +7556,7 @@ void DriveManagerUI::continueYouTubeUpload() {
             "youtube/privacyFriendlyTitles", true).toBool();
         part.upload_state = youtube_sync::UploadState::SessionCreated;
         persist();
-        youtubeNetworkService->execute(
+        youtubeSyncRequestId = youtubeNetworkService->execute(
             youtube_sync::resumable_session_request(
                 youtube_endpoint_set(), youtubeSyncAccessToken.toStdString(), metadata,
                 static_cast<uint64_t>(file.size())));
@@ -7586,7 +7599,7 @@ void DriveManagerUI::continueYouTubeUpload() {
         });
     videoSetYouTubeSyncProgress->setValue(totalBytes == 0 ? 0 :
         static_cast<int>(doneBytes * 100 / totalBytes));
-    youtubeNetworkService->execute(request);
+    youtubeSyncRequestId = youtubeNetworkService->execute(request);
 }
 
 void DriveManagerUI::handleYouTubeSyncResponse(
@@ -7665,7 +7678,7 @@ void DriveManagerUI::handleYouTubeSyncResponse(
                 QTimer::singleShot(static_cast<int>(delay * 1000), this,
                     [this, request]() {
                     if (youtubeSyncOperation == "upload_status")
-                        youtubeNetworkService->execute(request);
+                        youtubeSyncRequestId = youtubeNetworkService->execute(request);
                 });
                 return;
             }
@@ -7690,7 +7703,7 @@ void DriveManagerUI::handleYouTubeSyncResponse(
                 youtube_sync::parse_privacy(actual.toStdString());
             persist();
             youtubeSyncOperation = "playlist_insert";
-            youtubeNetworkService->execute(
+            youtubeSyncRequestId = youtubeNetworkService->execute(
                 youtube_sync::add_playlist_item_request(
                     youtube_endpoint_set(), youtubeSyncAccessToken.toStdString(),
                     youtubeRuntimeSyncState.playlist_id,
@@ -7801,7 +7814,7 @@ void DriveManagerUI::handleYouTubeSyncResponse(
                 QTimer::singleShot(static_cast<int>(delay * 1000), this,
                     [this, request]() {
                     if (youtubeSyncOperation == "processing")
-                        youtubeNetworkService->execute(request);
+                        youtubeSyncRequestId = youtubeNetworkService->execute(request);
                 });
                 return;
             }
