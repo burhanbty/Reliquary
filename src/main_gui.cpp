@@ -220,7 +220,12 @@ int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         const QString argument = QString::fromLocal8Bit(argv[i]);
         if (argument == "--smoke-test") {
+            // The only test switch in release builds: CI and packaging
+            // launch the shipped GUI with it.
             smokeTest = true;
+#ifdef VIDSTOREX_ENABLE_TEST_HOOKS
+        // Scenario switches below redirect settings, credentials and the
+        // yt-dlp executable; they exist only in test builds.
         } else if (argument == "--recent-layout-smoke-test") {
             recentLayoutSmokeTest = true;
         } else if (argument == "--close-during-estimate") {
@@ -257,7 +262,6 @@ int main(int argc, char *argv[]) {
         } else if (argument == "--settings-migration-smoke-root" &&
                    i + 1 < argc) {
             settingsMigrationSmokeRoot = QString::fromLocal8Bit(argv[++i]);
-#ifdef VIDSTOREX_ENABLE_TEST_HOOKS
         } else if (argument == "--youtube-sync-smoke-root" && i + 1 < argc) {
             youtubeSyncSmokeRoot = QString::fromLocal8Bit(argv[++i]);
         } else if (argument == "--youtube-sync-manifest" && i + 1 < argc) {
