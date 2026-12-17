@@ -216,10 +216,10 @@ Ambiguous names, missing IDs, and multiple files for one case remain
 the GUI mapping field rather than accepting a guess.
 
 The real analyzer opens MP4/H.264, WebM/VP9, and other containers and codecs
-that the linked FFmpeg build can decode in software. AV1 downloads need a
-software AV1 decoder (libdav1d or libaom), which the release build does not
-link; without one the analyzer reports the codec as unsupported instead of
-failing on the first frame. It analyzes the
+that the linked FFmpeg build can decode in software. AV1 is decoded with
+libdav1d, which the release build links; a build without a software AV1
+decoder reports the codec as unsupported instead of failing on the first
+frame. It analyzes the
 download directly—there is no intermediate MP4 transcode. Each observation
 records container, codec/profile/tag, pixel format, dimensions, display
 aspect ratio, FPS, time base, duration, decoded frames, file size, SHA-256,
@@ -1116,10 +1116,14 @@ downloads into the set's `returned/` folder; and automatically scans
 successful downloads. The generated PowerShell helper uses the same selector
 and remains available for CLI/manual workflows.
 
-AV1 is avoided because the bundled FFmpeg has no software AV1 decoder (its
-built-in `av1` decoder only drives hardware decoders, which Reliquary does not
-set up), while yt-dlp ranks AV1 first whenever YouTube offers it. A video that
-still arrives as AV1 is reported as an unsupported codec, not as corruption:
+H.264 stays first because every measured YouTube roundtrip used it, while
+yt-dlp ranks AV1 first whenever YouTube offers it. Release builds link
+libdav1d (FFmpeg's built-in `av1` decoder only drives hardware decoders, which
+Reliquary does not set up), so an AV1-only video is decoded and then verified
+by the same part and full-file SHA-256 checks; whether the 4x4 pattern
+survives YouTube's AV1 encodes as well as its H.264 ones has not been
+measured yet. In a build without a software AV1 decoder, a video that arrives
+as AV1 is reported as an unsupported codec, not as corruption:
 `decode` returns `MS_ERR_UNSUPPORTED_CODEC` ("unsupported video codec", with
 the codec named in `ms_last_error_detail()`), and `set-inspect`/`set-recover`
 exit with code 6 when such videos keep a set from being complete. Unrelated

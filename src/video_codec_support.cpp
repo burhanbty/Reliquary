@@ -1,4 +1,5 @@
 #include "video_codec_support.h"
+#include "platform_strings.h"
 
 #include <cctype>
 #include <utility>
@@ -31,6 +32,12 @@ std::string codec_display_name(const AVCodecID codec_id) {
 
 const AVCodec *find_software_decoder(const AVCodecID codec_id) noexcept {
     if (codec_id == AV_CODEC_ID_AV1) {
+#if defined(VIDSTOREX_ENABLE_TEST_HOOKS)
+        // Lets the unsupported-codec user flow stay testable in builds that
+        // link dav1d.
+        if (environment_value("VIDSTOREX_TEST_DISABLE_SOFTWARE_AV1") == "1")
+            return nullptr;
+#endif
         // Never fall back to the built-in "av1" decoder: it needs hwaccel.
         for (const char *name : {"libdav1d", "libaom-av1"}) {
             if (const AVCodec *codec = avcodec_find_decoder_by_name(name))

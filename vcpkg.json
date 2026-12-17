@@ -12,7 +12,8 @@
         "avfilter",
         "swscale",
         "swresample",
-        "x264"
+        "x264",
+        "dav1d"
       ]
     },
     "libsodium"

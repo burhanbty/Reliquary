@@ -80,7 +80,9 @@ Google Cloud ya da OAuth kurulumu gerekmiyor. Akış şöyle:
 4. Kurtarma zamanı geldiğinde oynatma listesi linkini Reliquary'ye verin, parçaları indirip **Kurtar** işlemini başlatın.
 5. Son olarak SHA-256 sonucunu kontrol edin.
 
-Videoları Reliquary yerine kendiniz indirirseniz **H.264 (avc1)** biçimini seçin. YouTube bazı videoları AV1 olarak da sunuyor, Reliquary'nin kendi indirmesi bu yüzden H.264'ü öne alıyor. AV1 dosyaları bozuk sayılmıyor, ama okunamadıkları için "desteklenmeyen codec" uyarısı veriliyor.
+Videoları Reliquary yerine kendiniz indirirseniz mümkünse **H.264 (avc1)** biçimini seçin; ölçülen tüm YouTube turları H.264 ile yapıldı ve Reliquary'nin kendi indirmesi de onu öne alıyor. YouTube bir videoyu yalnızca AV1 olarak sunarsa Reliquary onu da çözer (dav1d) ve sonucu her zamanki gibi parça ve SHA-256 kontrolleriyle doğrular.
+
+Liste dışı videoların bağlantısına sahip herkes şifresiz bir dosyayı geri çıkarabilir. Bunu istemiyorsanız Video Set oluştururken ilk adımda **Videoları parolayla şifrele**'yi seçin; kurtarırken aynı parolayı kurtarma sayfasına girin. Reliquary parolayı hiçbir yerde saklamaz, kaybedilirse dosya kurtarılamaz.
 
 OAuth tabanlı otomatik senkronizasyon (Experimental YouTube Sync) da var, ama Google Cloud/API kurulumu gerektirdiği için standart akışın parçası değil. `Gelişmiş → Deneysel` altında bulunuyor.
 

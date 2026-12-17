@@ -224,7 +224,10 @@ if (TARGET media_storage_gui)
     if (WIN32 AND TARGET Qt6::QWindowsIntegrationPlugin)
         set_tests_properties(GUI.InstantPlaylistRecoveryUnsupportedCodec
             PROPERTIES ENVIRONMENT
-            "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QWindowsIntegrationPlugin>")
+            "QT_QPA_PLATFORM=windows;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QWindowsIntegrationPlugin>;VIDSTOREX_TEST_DISABLE_SOFTWARE_AV1=1")
+    else ()
+        set_tests_properties(GUI.InstantPlaylistRecoveryUnsupportedCodec
+            PROPERTIES ENVIRONMENT "VIDSTOREX_TEST_DISABLE_SOFTWARE_AV1=1")
     endif ()
     add_test(
             NAME GUI.YouTubeSyncE2E
@@ -298,6 +301,18 @@ add_test(
         "-DAV1_FIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/av1-64x64.webm"
         "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_unsupported_codec"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli_unsupported_codec.cmake"
+)
+# The release links dav1d; these tests cover builds and codecs without a
+# software decoder, so they switch AV1 off through a test hook.
+set_tests_properties(CLI.UnsupportedVideoCodec PROPERTIES
+        ENVIRONMENT "VIDSTOREX_TEST_DISABLE_SOFTWARE_AV1=1")
+add_test(
+        NAME CLI.Av1DownloadIsDecodable
+        COMMAND ${CMAKE_COMMAND}
+        "-DCLI=$<TARGET_FILE:media_storage>"
+        "-DAV1_FIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/av1-64x64.webm"
+        "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli_av1_decodable"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli_av1_decodable.cmake"
 )
 
 # Turkish letters, spaces and an emoji in every folder and file name; this

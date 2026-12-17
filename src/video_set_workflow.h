@@ -362,11 +362,11 @@ struct EncodeProgressSummary {
     std::size_t maximum = 5);
 
 // yt-dlp ranks AV1 above VP9 and H.264, and YouTube offers AV1 for more and
-// more uploads (often once a video gets views). The bundled FFmpeg has no
-// software AV1 decoder, so ask for H.264 (avc1) first: it is the codec every
-// measured YouTube roundtrip used. Then any non-AV1 stream (VP9 decodes too),
-// then anything, so an AV1-only result still ends in a clear
-// unsupported-codec message rather than "format not available".
+// more uploads (often once a video gets views). Ask for H.264 (avc1) first:
+// it is the codec every measured YouTube roundtrip used. Then any non-AV1
+// stream (VP9 decodes too), then anything. Release builds link dav1d, so an
+// AV1-only video is still decoded and verified by its hashes; a build without
+// a software AV1 decoder reports a clear unsupported-codec message instead.
 inline constexpr std::string_view kYtDlpFormatSelector =
     "bv*[height=1080][vcodec^=avc1]/"
     "bv*[height=1080][vcodec!^=av01]/"
