@@ -1,0 +1,147 @@
+name: Sanitizers and fuzzing
+
+# Slow checks that should not gate every push: AddressSanitizer over the unit
+# and CLI tests, and a short coverage-guided libFuzzer run per parser target
+# (see fuzz/README.md). Run weekly and on demand.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      fuzz_seconds:
+        description: 'Seconds per fuzz target'
+        required: false
+        default: '300'
+
+permissions:
+  contents: read
+
+env:
+  VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/.cache/vcpkg,readwrite'
+
+jobs:
+  sanitizers:
+    name: ${{ matrix.name }}
+    runs-on: windows-2022
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: asan-tests
+          - name: libfuzzer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Cache vcpkg binary archives
+        uses: actions/cache@v6
+        with:
+          path: .cache/vcpkg
+          key: vcpkg-windows-2022-x64-windows-core-${{ hashFiles('vcpkg.json', '.github/workflows/sanitizers.yml') }}
+
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install pkg-config
+        shell: pwsh
+        run: |
+          choco install pkgconfiglite -y --no-progress
+          pkg-config --version
+
+      - name: Bootstrap vcpkg
+        shell: bash
+        run: |
+          BASELINE=$(awk -F'"' '/builtin-baseline/ {print $4}' vcpkg.json)
+          git clone https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
+          git -C "$HOME/vcpkg" fetch --depth=1 origin "$BASELINE"
+          git -C "$HOME/vcpkg" checkout "$BASELINE"
+          "$HOME/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          echo "VCPKG_ROOT=$HOME/vcpkg" >> "$GITHUB_ENV"
+
+      # The ASan runtime DLL ships with MSVC; tests and fuzzers load it from PATH.
+      - name: Put the ASan runtime on PATH
+        shell: pwsh
+        run: |
+          $asan = Join-Path $env:VCToolsInstallDir 'bin\Hostx64\x64'
+          if (-not (Test-Path (Join-Path $asan 'clang_rt.asan_dynamic-x86_64.dll'))) {
+            throw "ASan runtime not found in $asan"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $asan
+
+      # Dash-style MSVC options: Git Bash rewrites "/fsanitize=..." as a path.
+      - name: Configure (ASan tests)
+        if: matrix.name == 'asan-tests'
+        shell: bash
+        run: |
+          mkdir -p .cache/vcpkg
+          cmake -B build -S . -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-windows \
+            -DBUILD_GUI=OFF -DBUILD_TESTS=ON \
+            -DCMAKE_C_FLAGS="-fsanitize=address" \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address -EHsc"
+
+      - name: Configure (libFuzzer)
+        if: matrix.name == 'libfuzzer'
+        shell: bash
+        run: |
+          mkdir -p .cache/vcpkg
+          cmake -B build -S . -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-windows \
+            -DBUILD_GUI=OFF -DRELIQUARY_BUILD_FUZZERS=ON
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --parallel
+
+      - name: Test under AddressSanitizer
+        if: matrix.name == 'asan-tests'
+        shell: pwsh
+        env:
+          ASAN_OPTIONS: 'detect_leaks=0:halt_on_error=1'
+        run: |
+          $env:PATH = "$PWD/build/vcpkg_installed/x64-windows/bin;$env:PATH"
+          ctest --test-dir build --output-on-failure --no-tests=error -j 2
+
+      - name: Fuzz every target
+        if: matrix.name == 'libfuzzer'
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD/build/vcpkg_installed/x64-windows/bin;$env:PATH"
+          $seconds = '${{ github.event.inputs.fuzz_seconds }}'
+          if (-not $seconds) { $seconds = '300' }
+          New-Item -ItemType Directory -Force -Path fuzz-artifacts | Out-Null
+          $failed = @()
+          foreach ($fuzzer in Get-ChildItem -Path build/fuzz -Filter 'fuzz_*.exe') {
+            $corpus = Join-Path 'fuzz-corpus' $fuzzer.BaseName
+            New-Item -ItemType Directory -Force -Path $corpus | Out-Null
+            Write-Host "::group::$($fuzzer.BaseName)"
+            & $fuzzer.FullName $corpus "-max_total_time=$seconds" -max_len=4096 `
+              -rss_limit_mb=4096 "-artifact_prefix=fuzz-artifacts\$($fuzzer.BaseName)-"
+            if ($LASTEXITCODE -ne 0) { $failed += $fuzzer.BaseName }
+            Write-Host '::endgroup::'
+          }
+          if ($failed) { throw "Fuzzers found failures: $($failed -join ', ')" }
+
+      - name: Upload fuzz findings
+        if: failure() && matrix.name == 'libfuzzer'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-artifacts
+          path: fuzz-artifacts/
+          if-no-files-found: ignore
+
+      - name: Upload test logs
+        if: failure() && matrix.name == 'asan-tests'
+        uses: actions/upload-artifact@v7
+        with:
+          name: asan-ctest-logs
+          path: build/Testing/Temporary/
+          if-no-files-found: ignore

@@ -14,6 +14,12 @@ plus thousands of deterministic random and mutated inputs. It runs with
 `ctest` and in CI and needs no special toolchain. It found the duplicate
 symbol crash in `ChunkDecoder` on its first run.
 
+## In CI
+
+`.github/workflows/sanitizers.yml` runs weekly and on demand: the unit and
+CLI tests under AddressSanitizer, and every libFuzzer target for five
+minutes (configurable). Crashing inputs are uploaded as artifacts.
+
 ## Coverage-guided (libFuzzer)
 
 Use a separate build directory; the sanitizer flags apply to the whole core
