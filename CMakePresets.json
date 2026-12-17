@@ -1,0 +1,73 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 22, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "windows-base",
+      "hidden": true,
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows"
+      },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "windows-release",
+      "displayName": "Windows x64 release (GUI, no test hooks)",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build-release",
+      "cacheVariables": { "VCPKG_MANIFEST_FEATURES": "gui", "BUILD_TESTS": "OFF" }
+    },
+    {
+      "name": "windows-dev",
+      "displayName": "Windows x64 development (GUI and tests)",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": { "VCPKG_MANIFEST_FEATURES": "gui", "BUILD_TESTS": "ON" }
+    },
+    {
+      "name": "windows-asan",
+      "displayName": "Windows x64 tests under AddressSanitizer",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build-asan",
+      "cacheVariables": {
+        "BUILD_GUI": "OFF",
+        "BUILD_TESTS": "ON",
+        "CMAKE_C_FLAGS": "-fsanitize=address",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address -EHsc"
+      }
+    },
+    {
+      "name": "windows-fuzz",
+      "displayName": "Windows x64 libFuzzer targets",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build-fuzz",
+      "cacheVariables": { "BUILD_GUI": "OFF", "RELIQUARY_BUILD_FUZZERS": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-release", "configurePreset": "windows-release", "configuration": "Release" },
+    { "name": "windows-dev", "configurePreset": "windows-dev", "configuration": "Release" },
+    { "name": "windows-asan", "configurePreset": "windows-asan", "configuration": "RelWithDebInfo" },
+    { "name": "windows-fuzz", "configurePreset": "windows-fuzz", "configuration": "RelWithDebInfo" }
+  ],
+  "testPresets": [
+    {
+      "name": "windows-dev",
+      "configurePreset": "windows-dev",
+      "configuration": "Release",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    {
+      "name": "windows-asan",
+      "configurePreset": "windows-asan",
+      "configuration": "RelWithDebInfo",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" },
+      "environment": { "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1" }
+    }
+  ]
+}

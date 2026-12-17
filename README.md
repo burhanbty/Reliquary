@@ -103,6 +103,8 @@ cmake -S . -B build `
 cmake --build build --config Release --parallel
 ```
 
+`VCPKG_ROOT` tanımlıysa aynı ayarlar hazır preset'lerle de kullanılabilir: `cmake --preset windows-dev`, `cmake --build --preset windows-dev`, `ctest --preset windows-dev`. Dağıtım derlemesi için `windows-release`, AddressSanitizer ile testler için `windows-asan`, fuzz hedefleri için `windows-fuzz` var.
+
 CLI örneği:
 
 ```

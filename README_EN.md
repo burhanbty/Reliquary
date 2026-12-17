@@ -91,6 +91,8 @@ cmake -S . -B build `
 cmake --build build --config Release --parallel
 ```
 
+With `VCPKG_ROOT` set, the same settings are available as presets: `cmake --preset windows-dev`, `cmake --build --preset windows-dev`, `ctest --preset windows-dev`. There are also `windows-release` (distribution build), `windows-asan` (tests under AddressSanitizer) and `windows-fuzz` (fuzz targets).
+
 CLI example:
 
 ```
