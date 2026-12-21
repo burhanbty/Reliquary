@@ -40,7 +40,13 @@ flowchart LR
 
 ## İndir
 
-Windows x64 için hazır installer ve portable ZIP [Releases](https://github.com/burhanbty/Reliquary/releases/latest) sayfasında: `Reliquary-Setup-v1.5.2-x64.exe` ve `Reliquary-v1.5.2-portable-x64.zip`. Bütünlüğü `SHA256SUMS.txt` ile doğrulayabilirsiniz. 1.5.2 paketleri imzasız olduğu için Windows SmartScreen uyarı verebilir; imzalama için [Code signing policy](#code-signing-policy) bölümüne bakın.
+Windows x64 için hazır installer ve portable ZIP [Releases](https://github.com/burhanbty/Reliquary/releases/latest) sayfasında: `Reliquary-Setup-v1.5.2-x64.exe` ve `Reliquary-v1.5.2-portable-x64.zip`. Bütünlüğü `SHA256SUMS.txt` ile doğrulayabilirsiniz:
+
+```powershell
+Get-FileHash .\Reliquary-Setup-v1.5.2-x64.exe -Algorithm SHA256
+```
+
+Paketler şu an imzasız, bu yüzden Windows SmartScreen uyarı verebilir. Hash'in `SHA256SUMS.txt` ile eşleştiğini kontrol ettikten sonra uyarıda **Ek bilgi → Yine de çalıştır** diyebilirsiniz. Ayrıntılar: [Code signing policy](#code-signing-policy).
 
 ## Neden?
 
@@ -122,9 +128,11 @@ YouTube garanti verilmiş bir depolama servisi değil. Videoları yeniden kodluy
 
 ## Code signing policy
 
-Windows sürümlerinin imzalanması için [SignPath Foundation](https://signpath.org) ücretsiz açık kaynak programına başvuru hazırlanıyor. İmza onaylandıktan sonra yayımlanan paketlerde şu geçerli olacak:
+Windows sürümleri şu an **imzasız** yayımlanıyor. Aralık 2026'da [SignPath Foundation](https://signpath.org) ücretsiz açık kaynak imza programına başvurduk. Program, imza vermeden önce projenin daha geniş bir topluluk ilgisi ve bilinirlik kazanmasını beklediği için başvuru şimdilik kabul edilmedi. Proje büyüdükçe yeniden başvuracağız. İmza altyapısı (GitHub Actions iş akışı ve SignPath ayarları) depoda hazır bekliyor.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Bu arada sürüm dosyaları, SmartScreen'in yanlış uyarısı için Microsoft'a analize gönderiliyor. Microsoft dosyayı temiz bulursa o dosyadaki uyarı kalkabilir. Bu imzanın yerini tutmaz.
+
+İmzalama başladığında şu kurallar geçerli olacak:
 
 - Yalnızca bu depodaki kaynaktan GitHub Actions ile derlenen Reliquary dosyaları imzalanır: `Reliquary.exe`, `media_storage.exe`, `media_storage.dll` ve kurulum programı. Qt, FFmpeg, yt-dlp gibi üçüncü taraf dosyalar kendi yayıncılarının imza durumunu korur.
 - Committers and reviewers / Approvers: [Burhan Talha Yazıcı (@burhanbty)](https://github.com/burhanbty). Her imza isteği elle onaylanır.

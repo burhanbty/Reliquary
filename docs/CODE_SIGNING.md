@@ -12,6 +12,32 @@ Bu belge, Reliquary'nin Windows sürümlerini [SignPath Foundation](https://sign
 
 SignPath hesabı yokken iş akışı yine çalışır ve **imzasız** dosyalar üretir.
 
+## Durum (Aralık 2026)
+
+SignPath Foundation başvurusu 17 Aralık 2026'da yapıldı ve 18 Aralık'ta **kabul edilmedi**. Gerekçe kodla ilgili değil: Foundation, sertifikayı kendi adına verdiği için projede dışarıdan görülebilen güven işaretleri arıyor. Bunlar GitHub yıldızı, fork ve katkıcı sayısı, projeden bahseden dış yazılar ya da tartışmalar (Reddit, Stack Overflow, YouTube vb.), kurumsal destek ve süreklilik gösteren aktivite. Proje bu işaretleri kazandığında yeniden başvurulabilir (Adım 1). SignPath'in ücretli aboneliği de bir seçenek.
+
+O zamana kadar:
+
+- Sürümler imzasız çıkar. Bu iş akışı imza ayarları olmadan da sorunsuz çalışır.
+- Her sürümün kurulum dosyası Microsoft'a gönderilir (aşağıdaki "İmzasız sürümler: Microsoft'a dosya gönderme" bölümü).
+- Onay gelirse README'lerdeki "Code signing policy" bölümünde durum paragrafı değiştirilir ve şu satır geri eklenir: `Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).`
+
+## İmzasız sürümler: Microsoft'a dosya gönderme
+
+Ücretsizdir ve imza yerine geçmez. Microsoft dosyayı inceleyip temiz bulursa o dosyanın SmartScreen uyarısı kaldırılabilir. Karar dosyanın hash'ine bağlı olduğu için **her yeni sürümde tekrarlanır**.
+
+1. Sürümün `Reliquary-Setup-v<sürüm>-x64.exe` dosyasını Releases sayfasından indirin ve hash'ini `SHA256SUMS.txt` ile karşılaştırın.
+2. <https://www.microsoft.com/en-us/wdsi/filesubmission> adresinde **Software developer** seçeneğini seçin ve Microsoft hesabıyla oturum açın. İlk girişte "Windows Defender Security Intelligence" uygulamasına profil ve e-posta izni verilir.
+3. Formu doldurun:
+   - Ürün: **Microsoft Defender Smartscreen**
+   - Company Name: `Reliquary (open-source project, individual maintainer)`
+   - Microsoft destek vakası numarası: **No**
+   - Dosya: kurulum dosyası (en fazla 500 MB)
+   - Dosya ne: **Incorrectly detected as malware/malicious**
+   - Detection name: `SmartScreen: unrecognized app warning (Windows protected your PC)`
+   - Additional information (İngilizce): projenin ne yaptığı, sürüm sayfası ve kaynak kod bağlantısı, dosyanın SHA-256'sı, imzasız olduğu için SmartScreen uyarısı çıktığı ve programın kullanıcı istemedikçe ağa bağlanmadığı.
+4. Gönderdikten sonra sonuç e-postayla gelir. Durum, aynı sitedeki **View submission history** sayfasından da izlenebilir.
+
 ## Sertifika ne değiştirir?
 
 - İmzalı dosyalarda yayıncı **"SignPath Foundation"** görünür, kişisel adınız değil. "Bilinmeyen yayıncı" uyarısı kalkar.

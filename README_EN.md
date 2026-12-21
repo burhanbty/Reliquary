@@ -40,7 +40,13 @@ flowchart LR
 
 ## Download
 
-Windows x64 installer and portable ZIP are on the [Releases](https://github.com/burhanbty/Reliquary/releases/latest) page: `Reliquary-Setup-v1.5.2-x64.exe` and `Reliquary-v1.5.2-portable-x64.zip`. Verify them with `SHA256SUMS.txt`. The 1.5.2 packages are unsigned, so Windows SmartScreen may show a warning; see the [code signing policy](#code-signing-policy).
+Windows x64 installer and portable ZIP are on the [Releases](https://github.com/burhanbty/Reliquary/releases/latest) page: `Reliquary-Setup-v1.5.2-x64.exe` and `Reliquary-v1.5.2-portable-x64.zip`. Verify them with `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash .\Reliquary-Setup-v1.5.2-x64.exe -Algorithm SHA256
+```
+
+The packages are currently unsigned, so Windows SmartScreen may show a warning. After checking that the hash matches `SHA256SUMS.txt`, choose **More info → Run anyway**. Details: [code signing policy](#code-signing-policy).
 
 ## Why?
 
@@ -120,9 +126,11 @@ Encoding modes, the Fast Local format, YouTube Test Lab and Capacity Lab, benchm
 
 ## Code signing policy
 
-Reliquary is applying to the free [SignPath Foundation](https://signpath.org) program for open-source code signing. Once approved, Windows releases will carry:
+Windows releases are currently **unsigned**. In December 2026 we applied to the free [SignPath Foundation](https://signpath.org) open-source signing program. The program waits for projects to gain wider community adoption and visibility before issuing a certificate, so the application was not accepted for now. We will reapply as the project grows. The signing setup (GitHub Actions workflow and SignPath configuration) is ready in this repository.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+In the meantime, release files are submitted to Microsoft for analysis of the SmartScreen warning. If Microsoft finds a file clean, the warning for that file can go away. This does not replace a signature.
+
+Once signing starts, these rules will apply:
 
 - Only Reliquary's own files, built by GitHub Actions from this repository, are signed: `Reliquary.exe`, `media_storage.exe`, `media_storage.dll` and the installer. Third-party files such as Qt, FFmpeg and yt-dlp keep their publishers' signature status.
 - Committers and reviewers / Approvers: [Burhan Talha Yazıcı (@burhanbty)](https://github.com/burhanbty). Every signing request is approved manually.
